@@ -1,0 +1,26 @@
+# Local secrets and credentials
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.token
+*.secret
+id_rsa
+id_ed25519
+*.ovpn
+vpn-config*
+
+# Local harness state / caches
+.omc/
+__pycache__/
+*.pyc
+node_modules/
+.DS_Store
+
+# Extracted engagement data
+engagements/*
+!engagements/_template/
