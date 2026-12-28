@@ -119,9 +119,10 @@ python ~/.omp/agent/redteam-toolkit/tools/web/logic-harness.py \
   --output ./engagements/<target>/evidence/logic-report.json
 ```
 
-- Spec tests run in `kind: "sequence"` (ordered `setup` → `steps` → `verify`) or `kind: "race"` (`setup` → optional sequential `baseline` → `count` concurrent requests via `race-tester` → `verify`).
+- Spec tests run in `kind: "sequence"` (ordered `setup` → `steps` → `verify`) or `kind: "race"` (`setup` → optional sequential `baseline` → `count` synchronized requests → `verify`).
 - Requests select an `actor` from the session; support `json`, `form`, `body`, `query`, headers, `{{variables}}`, `json:`/`header:` `extract`, `expect_status`, `assert_json` and `assert_count` (filter ledger/audit arrays by field values). `{{run_id}}` is unique per run/variant for idempotent setup data.
 - `matrix: {actors: [...], vars: {role: [...]}}` expands the Cartesian product over the same steps; each variant reruns setup.
+- A race normally has one `request`; use `requests: [reqA, reqB, ...]` (at least two) for a multi-endpoint/state collision such as refund+cancel. Multi-request H1 races send variants round-robin across `count` (default = number of variants, minimum that many), reject `baseline`, and need `max_success` plus `verify`. Reports include per-variant `by_request` status/success counts.
 - Race tests declare `max_success` and/or rely on baseline divergence; `mode: "h1"` uses last-byte sync, `mode: "h2"` needs an HTTPS target and `h2`. Reports include status counts, timing spread, baseline comparison, verification state and redacted headers.
 - The harness only evaluates invariants you declare. A finding is a candidate, not proof: rerun from fresh state, inspect server state/ledger and eliminate intended behavior before reporting.
 
@@ -164,7 +165,7 @@ Before reporting: reproducible from a fresh session; persisted server-side effec
 - `~/.omp/agent/redteam-toolkit/templates/bug-bounty/logic-harness-spec.json` — sequence, matrix and race spec template.
 - `~/.omp/agent/redteam-toolkit/wordlists/business-logic/` — `objects.txt`, `actions.txt`, `field-names.txt`, `values.txt`.
 - `~/.omp/agent/redteam-toolkit/tools/web/session-ingest.py` — HAR 1.2 / Burp XML / raw request capture → actor-aware session JSON + raw request export.
-- `~/.omp/agent/redteam-toolkit/tools/web/logic-harness.py` — actor sessions, state extraction, mutation matrix, baseline-vs-burst race comparison and JSON/ledger invariant checks.
+- `~/.omp/agent/redteam-toolkit/tools/web/logic-harness.py` — actor sessions, state extraction, mutation matrix, baseline-vs-burst and multi-request H1 race comparison, and JSON/ledger invariant checks.
 - `~/.omp/agent/redteam-toolkit/tools/web/race-tester.py` — HTTP/1.1 last-byte sync and HTTP/2 single-write burst harness.
 - `~/.omp/agent/redteam-toolkit/lab/business-logic/` — intentional local vulnerable/safe lab and benchmark for this tool chain.
 - Installed tools: `mitmproxy`, `ffuf`, `arjun`, `schemathesis`, `newman`, `katana`, `httpx` (ProjectDiscovery), `nuclei`, `curl`; `h2` Python package for `--mode h2`. Burp/Turbo Intruder/Caido are optional external manual tools.

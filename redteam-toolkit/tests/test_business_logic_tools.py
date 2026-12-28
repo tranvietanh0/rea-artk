@@ -1,15 +1,19 @@
 import base64
 import importlib.util
 import json
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SESSION_INGEST = ROOT / "tools" / "web" / "session-ingest.py"
 HARNESS = ROOT / "tools" / "web" / "logic-harness.py"
+LAB_APP = ROOT / "lab" / "business-logic" / "app.py"
 
 
 def load_module(path: Path, name: str):
@@ -222,6 +226,249 @@ class HarnessHelperTests(unittest.TestCase):
         self.assertEqual(self.harness.status_list([200, "201"]), [200, 201])
         with self.assertRaises(KeyError):
             self.harness.extract_path(data, "orders.5.id")
+
+
+    def test_race_summary_groups_multi_request_counts(self):
+        records = [
+            {"status": 200, "request_index": 0, "duration_ms": 1.0, "body_preview": "ok", "error": None},
+            {"status": 409, "request_index": 1, "duration_ms": 1.2, "body_preview": "conflict", "error": None},
+            {"status": 409, "request_index": 0, "duration_ms": 1.3, "body_preview": "conflict", "error": None},
+            {"status": 200, "request_index": 1, "duration_ms": 1.4, "body_preview": "ok", "error": None},
+        ]
+        labels = [
+            {"actor": "carol", "method": "POST", "url": "http://lab/api/orders/o1/refund"},
+            {"actor": "carol", "method": "POST", "url": "http://lab/api/orders/o1/cancel"},
+        ]
+        summary = self.harness.race_summary(records, {200}, request_labels=labels)
+        self.assertEqual(summary["status_counts"], {"200": 2, "409": 2})
+        self.assertEqual(summary["success_count"], 2)
+        self.assertEqual(len(summary["by_request"]), 2)
+        self.assertEqual(summary["by_request"][0]["status_counts"], {"200": 1, "409": 1})
+        self.assertEqual(summary["by_request"][0]["success_count"], 1)
+        self.assertEqual(summary["by_request"][0]["url"], "http://lab/api/orders/o1/refund")
+        self.assertEqual(summary["by_request"][1]["status_counts"], {"200": 1, "409": 1})
+
+    def test_multi_request_race_validation_rejects_mixed_or_short_requests(self):
+        race_module = self.harness.load_race_tester()
+        ctx = self.harness.Context(base_url="http://127.0.0.1:1", actors={}, timeout=1.0, insecure=False, opener=None)
+        mixed = {
+            "id": "mixed",
+            "kind": "race",
+            "request": {"actor": "carol", "method": "POST", "path": "/x"},
+            "requests": [
+                {"actor": "carol", "method": "POST", "path": "/x"},
+                {"actor": "carol", "method": "POST", "path": "/y"},
+            ],
+        }
+        with self.assertRaisesRegex(self.harness.HarnessError, "either request or requests"):
+            self.harness.run_race_attempt(mixed, ctx, {}, race_module)
+        too_short = {
+            "id": "short",
+            "kind": "race",
+            "requests": [{"actor": "carol", "method": "POST", "path": "/x"}],
+        }
+        with self.assertRaisesRegex(self.harness.HarnessError, "at least two request objects"):
+            self.harness.run_race_attempt(too_short, ctx, {}, race_module)
+
+
+class AdvancedLabIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp_path = Path(self.tmp.name)
+        self.procs: list[subprocess.Popen[bytes]] = []
+        self.log_handles = []
+
+    def tearDown(self):
+        for proc in self.procs:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=5)
+        for handle in self.log_handles:
+            handle.close()
+        self.tmp.cleanup()
+
+    def _free_port(self) -> int:
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            return int(sock.getsockname()[1])
+
+    def _start_lab(self, safe: bool) -> str:
+        port = self._free_port()
+        cmd = [sys.executable, str(LAB_APP), "--port", str(port), "--delay", "0.05"]
+        if safe:
+            cmd.append("--safe")
+        log_path = self.tmp_path / ("safe.log" if safe else "vulnerable.log")
+        log_handle = log_path.open("w", encoding="utf-8")
+        self.log_handles.append(log_handle)
+        proc = subprocess.Popen(cmd, stdout=log_handle, stderr=subprocess.STDOUT)
+        self.procs.append(proc)
+        base_url = f"http://127.0.0.1:{port}"
+        expected_mode = "safe" if safe else "vulnerable"
+        deadline = time.time() + 8
+        while time.time() < deadline:
+            if proc.poll() is not None:
+                self.fail(f"lab exited early ({proc.returncode}): {log_path.read_text(errors='replace')}")
+            try:
+                with urllib.request.urlopen(base_url + "/api/health", timeout=0.5) as response:
+                    health = json.loads(response.read().decode("utf-8"))
+                if health.get("status") == "ok" and health.get("mode") == expected_mode:
+                    return base_url
+            except Exception:
+                pass
+            time.sleep(0.05)
+        self.fail(f"lab did not become healthy: {log_path.read_text(errors='replace')}")
+
+    def _write_session(self, base_url: str) -> Path:
+        actors = {}
+        for username, password in (("carol", "carol-pass-123"), ("admin", "admin-pass-123")):
+            request = urllib.request.Request(
+                base_url + "/api/login",
+                data=json.dumps({"username": username, "password": password}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(request, timeout=5) as response:
+                token = json.loads(response.read().decode("utf-8"))["token"]
+            actors[username] = {"headers": {"Authorization": f"Bearer {token}"}}
+        session_path = self.tmp_path / "session.json"
+        session_path.write_text(json.dumps({"base_url": base_url, "actors": actors}), encoding="utf-8")
+        return session_path
+
+    def _run(self, base_url: str) -> tuple[int, dict, str]:
+        spec = {
+            "name": "advanced-integration",
+            "tests": [
+                {
+                    "id": "refund-over-amount",
+                    "kind": "sequence",
+                    "setup": [
+                        {
+                            "actor": "carol",
+                            "method": "POST",
+                            "path": "/api/orders",
+                            "json": {"title": "over-refund", "amount": 50},
+                            "expect_status": [201],
+                            "extract": {"order_id": "json:id"},
+                        },
+                        {
+                            "actor": "admin",
+                            "method": "POST",
+                            "path": "/api/orders/{{order_id}}/approve",
+                            "expect_status": [200],
+                        },
+                    ],
+                    "steps": [
+                        {
+                            "actor": "carol",
+                            "method": "POST",
+                            "path": "/api/orders/{{order_id}}/refund",
+                            "json": {"amount": 80},
+                            "expect_status": [200, 400, 409],
+                        }
+                    ],
+                    "verify": [
+                        {
+                            "actor": "carol",
+                            "method": "GET",
+                            "path": "/api/wallet",
+                            "expect_status": [200],
+                            "assert_json": {"balance": 0},
+                            "assert_count": {
+                                "path": "ledger",
+                                "where": {"kind": "refund", "ref": "{{order_id}}"},
+                                "equals": 0,
+                            },
+                        }
+                    ],
+                },
+                {
+                    "id": "refund-cancel-race",
+                    "kind": "race",
+                    "setup": [
+                        {
+                            "actor": "carol",
+                            "method": "POST",
+                            "path": "/api/orders",
+                            "json": {"title": "refund-cancel-race", "amount": 50},
+                            "expect_status": [201],
+                            "extract": {"order_id": "json:id"},
+                        }
+                    ],
+                    "requests": [
+                        {
+                            "actor": "carol",
+                            "method": "POST",
+                            "path": "/api/orders/{{order_id}}/refund",
+                            "json": {"amount": 50},
+                        },
+                        {"actor": "carol", "method": "POST", "path": "/api/orders/{{order_id}}/cancel"},
+                    ],
+                    "count": 4,
+                    "mode": "h1",
+                    "settle_ms": 20,
+                    "max_success": 1,
+                },
+            ],
+        }
+        spec_path = self.tmp_path / "spec.json"
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        report_path = self.tmp_path / "report.json"
+        if report_path.exists():
+            report_path.unlink()
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(HARNESS),
+                "--spec",
+                str(spec_path),
+                "--session",
+                str(self._write_session(base_url)),
+                "--output",
+                str(report_path),
+                "--timeout",
+                "5",
+                "--fail-on-finding",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        return proc.returncode, report, proc.stdout + proc.stderr
+
+    def test_vulnerable_lab_surfaces_over_refund_and_multi_request_race(self):
+        base_url = self._start_lab(safe=False)
+        code, report, output = self._run(base_url)
+        self.assertEqual(code, 3, output)
+        tests = {test["id"]: test for test in report["tests"]}
+        self.assertEqual(tests["refund-over-amount"]["status"], "finding")
+        race_test = tests["refund-cancel-race"]
+        self.assertEqual(race_test["status"], "finding")
+        race = race_test["attempts"][0]["race"]
+        self.assertTrue(race["multi_request"])
+        self.assertEqual(race["request_count"], 2)
+        self.assertEqual(len(race["by_request"]), 2)
+        self.assertGreaterEqual(race["success_count"], 2)
+        self.assertIn("race_success_limit", {finding["code"] for finding in race_test["findings"]})
+
+    def test_safe_lab_has_zero_findings_for_over_refund_and_multi_request_race(self):
+        base_url = self._start_lab(safe=True)
+        code, report, output = self._run(base_url)
+        self.assertEqual(code, 0, output)
+        tests = {test["id"]: test for test in report["tests"]}
+        self.assertEqual(tests["refund-over-amount"]["status"], "pass")
+        race_test = tests["refund-cancel-race"]
+        self.assertEqual(race_test["status"], "pass")
+        race = race_test["attempts"][0]["race"]
+        self.assertTrue(race["multi_request"])
+        self.assertEqual(race["success_count"], 1)
+        self.assertEqual(sum(item["success_count"] for item in race["by_request"]), 1)
+        self.assertEqual({item["index"] for item in race["by_request"]}, {0, 1})
+        self.assertEqual(report["summary"]["tests_with_findings"], 0)
 
 
 if __name__ == "__main__":

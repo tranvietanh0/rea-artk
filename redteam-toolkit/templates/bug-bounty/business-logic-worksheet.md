@@ -140,8 +140,9 @@ session and rule out intended behavior. `{{run_id}}` keeps setup identifiers uni
 
 Caution: keep burst sizes small (10–30) and within program limits; no destructive actions or real
 funds; repeat to confirm determinism. `mode: "h2"` needs an HTTPS target and the `h2` package.
-The bundled `lab/business-logic` benchmark (4/4 known flaws detected, 0 false positives on its
-safe control) validates the local tool chain only, not remote labs or unknown targets.
+The bundled `lab/business-logic` benchmark (9/9 known flaws detected, 0 false positives on its
+safe control, including multi-request refund/cancel and transfer races) validates the local tool
+chain only, not remote labs or unknown targets.
 
 ## 9. Findings and triage
 

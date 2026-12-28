@@ -468,11 +468,14 @@ AI-RedTeam-Toolkit/
 ### Local business-logic lab and benchmark
 
 `lab/business-logic/` exercises `tools/web/session-ingest.py`, `logic-harness.py` and
-`race-tester.py` without Docker: `app.py` is a loopback-only API with four planted flaws
-(coupon race, order IDOR, missing approval authz, role mass assignment) and a `--safe` control.
+`race-tester.py` without Docker: `app.py` is a loopback-only API with nine planted flaws
+(coupon/redemption race, order IDOR, missing approval authz, role mass assignment, over-refund,
+refund before approval, wallet transfer TOCTOU race, illegal cancellation after approval, and a
+concurrent refund/cancel state race) plus a `--safe` control.
 Run `python lab/business-logic/benchmark.py` to generate real actor HARs and score both modes.
-Verified locally on 2026-12-28: vulnerable 4/4 detected with 0 misses/false positives, coupon
-race 12 burst successes vs 1 baseline; safe 0/4 findings, 1 burst success with 11×409.
+Verified locally on 2026-12-28: vulnerable 9/9 detected with 0 misses/false positives (coupon
+race 12 vs 1 baseline, transfer race 2 vs 1, multi-request refund/cancel 4/4); safe 0/9
+findings with one success per race (coupon 1/12, transfer 1/2, refund/cancel 1/4).
 This validates the tool chain on known local flaws only; it is not a remote-lab benchmark or
 automatic business-rule discovery. See `lab/business-logic/README.md` for details and limits.
 

@@ -253,6 +253,11 @@ What it runs and records:
   TLS; requires the `h2` package), then `verify`. `max_success` bounds acceptable successful
   statuses; baseline-vs-burst status divergence is reported separately. `{{run_id}}` creates a
   unique identifier per run/variant so setup resources do not collide across repeats.
+- **Multi-request races** replace `request` with `requests: [reqA, reqB, ...]` to collide
+  different actions/states (for example refund and cancel on one pending order). They support
+  `mode: "h1"` only, send variants round-robin across `count` (default and minimum = number of
+  variants), reject `baseline`, and rely on `max_success` plus `verify`. Reports include
+  `by_request` status/success counts and `request_index` on each record.
 - **Matrix tests** (`matrix: {actors: [...], vars: {...}}`) expand the Cartesian product, rerun
   setup per variant, and aggregate variant findings in one report.
 - Reports contain status counts, success totals, timing min/median/max, baseline comparison,
@@ -263,9 +268,10 @@ What it runs and records:
   exploitability: findings are candidates. Confirm on a fresh session, check intended behavior
   against docs/policy, and verify persisted server-side state from both accounts.
 
-`lab/business-logic/` contains an intentionally vulnerable local API, a fixed `--safe` control,
-and `benchmark.py`, which generates real actor HAR files, runs capture ingestion and both
-harness passes, and scores detection and false positives. See `lab/business-logic/README.md`.
+`lab/business-logic/` contains an intentionally vulnerable local API (nine planted flaws across
+authorization, economic, state-machine and race classes), a fixed `--safe` control, and
+`benchmark.py`, which generates real actor HAR files, runs capture ingestion and both harness
+passes, and scores detection and false positives. See `lab/business-logic/README.md`.
 The benchmark validates the tooling on known local flaws; it is not automatic discovery and is
 not a remote-lab or production benchmark.
 
@@ -393,7 +399,8 @@ Notes: `race-tester.py` is a burst sender and `logic-harness.py` evaluates decla
 neither is a proof engine. `session-ingest.py` output contains live secrets. `race-tester.py`
 supports `--insecure` for test certificates and rejects HTTP/2 requests with `Transfer-Encoding`
 (capture a non-chunked request). The bundled business-logic lab was benchmarked locally only
-(4/4 known flaws detected, 0 false positives on the safe control); remote labs such as
+(9/9 known flaws detected, 0 false positives on the safe control, including multi-request
+refund/cancel and transfer races); remote labs such as
 PortSwigger Web Security Academy, OWASP Juice Shop and WebGoat were not run.
 
 Docker-backed tools need Docker Desktop running (see `CAPABILITIES.md`). Burp/Turbo Intruder are

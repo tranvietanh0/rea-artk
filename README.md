@@ -58,17 +58,19 @@ The host has broad native tooling plus Docker-backed helpers: ProjectDiscovery r
 (`httpx`, `katana`, `nuclei` with 14,933 templates), content discovery (`ffuf`, `feroxbuster`,
 `dirsearch`, `arjun`), API tooling (`schemathesis`, `newman`, `mitmproxy`, `jwt-toolkit.py`),
 business-logic capture/verification tooling (`session-ingest.py` for HAR/Burp/raw actor sessions,
-`logic-harness.py` for declared sequence/matrix/baseline-vs-burst/ledger checks, `race-tester.py`
-for HTTP/1.1 last-byte and HTTP/2 single-write bursts), wordlists, worksheets/report templates and
-a loopback-only intentional vulnerable/safe lab benchmark (`lab/business-logic`), injection/TLS scanners (`sqlmap`, `wapiti`, `dalfox`,
+`logic-harness.py` for declared sequence/matrix/ledger checks, baseline-vs-burst and multi-request
+H1 races, `race-tester.py` for HTTP/1.1 last-byte and HTTP/2 single-write bursts), wordlists,
+worksheets/report templates and a loopback-only intentional vulnerable/safe lab benchmark
+(`lab/business-logic`), injection/TLS scanners (`sqlmap`, `wapiti`, `dalfox`,
 `testssl`, `sslyze`), exploitation
 (`msfconsole`/`msfvenom`, `hydra`, `hashcat`), and RE/mobile tooling (Ghidra, `radare2`, `jadx`,
 `apktool`, `frida`, `objection`, `adb`).
 
 No toolkit guarantees finding bugs on every target: zero-days, custom protocols and target-specific
  business logic still need research and custom PoCs. The local business-logic lab benchmark
- (2026-12-28) detected 4/4 deliberately planted flaws and reported 0 false positives on the safe
- control (coupon race: 12 burst successes vs 1 sequential baseline; safe mode: 1 success); it
+ (2026-12-28) detected 9/9 deliberately planted flaws and reported 0 false positives on the safe
+ control (coupon race 12 burst successes vs 1 baseline; transfer race 2 vs 1; multi-request
+ refund/cancel race 4/4 with `max_success` 1; safe mode allowed one success per race); it
  validates the tooling on known flaws only, does not prove unknown business rules, and no remote
  lab (PortSwigger Academy, Juice Shop, WebGoat) was benchmarked. Known gaps include wireless/RF tools, native AD
  suites (`netexec`, `evil-winrm`, `enum4linux`), `searchsploit`, `john`, `semgrep`/`checkov`, cloud

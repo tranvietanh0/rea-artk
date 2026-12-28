@@ -10,9 +10,14 @@ Deliberate flaws in default mode:
   2. Order read IDOR (any authenticated user can read any order).
   3. Missing admin authorization on order approval.
   4. Mass assignment of the role field through PATCH /api/me.
+  5. Over-refund: a refund may exceed the order amount or remaining refundable balance.
+  6. Refund before approval: a pending order can be refunded.
+  7. Wallet transfer TOCTOU double-spend race (balance is checked, then spent outside the lock).
+  8. Illegal cancellation after approval; a concurrent refund/cancel can both succeed.
 
-The --safe mode implements atomic redemption, ownership checks, admin checks and
-role-field allowlisting so the same harness spec can be checked for false positives.
+The --safe mode implements atomic redemption/transfer, ownership checks, admin checks,
+role-field allowlisting, refund limits and legal order-state transitions so the same
+harness spec can be checked for false positives.
 """
 
 from __future__ import annotations
@@ -39,6 +44,8 @@ class LabState:
         self.users: dict[str, dict[str, Any]] = {
             "alice": {"username": "alice", "password": "alice-pass-123", "role": "user", "display_name": "Alice", "balance": 0, "email": "alice@example.invalid"},
             "bob": {"username": "bob", "password": "bob-pass-123", "role": "user", "display_name": "Bob", "balance": 0, "email": "bob@example.invalid"},
+            "carol": {"username": "carol", "password": "carol-pass-123", "role": "user", "display_name": "Carol", "balance": 0, "email": "carol@example.invalid"},
+            "dave": {"username": "dave", "password": "dave-pass-123", "role": "user", "display_name": "Dave", "balance": 0, "email": "dave@example.invalid"},
             "admin": {"username": "admin", "password": "admin-pass-123", "role": "admin", "display_name": "Admin", "balance": 0, "email": "admin@example.invalid"},
         }
         self.tokens: dict[str, str] = {}
@@ -299,6 +306,7 @@ class LabHandler(BaseHTTPRequestHandler):
                     "title": title or "",
                     "amount": amount,
                     "status": "pending",
+                    "refunded": 0,
                     "approved_by": None,
                     "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 }
@@ -324,6 +332,123 @@ class LabHandler(BaseHTTPRequestHandler):
                 order["status"] = "approved"
                 order["approved_by"] = actor
                 payload = dict(order)
+            self._send(200, payload)
+            return
+
+        match = re.fullmatch(r"/api/orders/([A-Za-z0-9_.-]+)/refund", path)
+        if match:
+            order_id = match.group(1)
+            amount = body.get("amount")
+            if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0 or amount > 1_000_000:
+                self._send(400, {"error": "amount must be a positive integer"})
+                return
+            with state.lock:
+                order = state.orders.get(order_id)
+                if order is None:
+                    self._send(404, {"error": "order not found"})
+                    return
+                if order["owner"] != actor and state.users[actor]["role"] != "admin":
+                    self._send(403, {"error": "order ownership required"})
+                    return
+                if state.safe:
+                    if order["status"] != "approved":
+                        self._send(409, {"error": "order must be approved before refund"})
+                        return
+                    if amount > order["amount"] - order["refunded"]:
+                        self._send(400, {"error": "refund exceeds remaining refundable amount"})
+                        return
+                # Deliberate flaws in vulnerable mode: refund while pending and over-refund.
+                order["refunded"] += amount
+                owner = order["owner"]
+                state.users[owner]["balance"] += amount
+                state.add_ledger_locked(owner, "refund", order_id, amount)
+                payload = {
+                    "order_id": order_id,
+                    "refunded": amount,
+                    "total_refunded": order["refunded"],
+                    "balance": state.users[owner]["balance"],
+                }
+            self._send(200, payload)
+            return
+
+        match = re.fullmatch(r"/api/orders/([A-Za-z0-9_.-]+)/cancel", path)
+        if match:
+            order_id = match.group(1)
+            with state.lock:
+                order = state.orders.get(order_id)
+                if order is None:
+                    self._send(404, {"error": "order not found"})
+                    return
+                if order["owner"] != actor and state.users[actor]["role"] != "admin":
+                    self._send(403, {"error": "order ownership required"})
+                    return
+                if state.safe and order["status"] != "pending":
+                    self._send(409, {"error": "only pending orders can be cancelled"})
+                    return
+                # Deliberate flaw in vulnerable mode: cancellation is not state-guarded.
+                order["status"] = "cancelled"
+                payload = dict(order)
+            self._send(200, payload)
+            return
+
+        if path == "/api/transfer":
+            recipient = body.get("to")
+            amount = body.get("amount")
+            ref = body.get("ref", "transfer")
+            if not isinstance(recipient, str) or not recipient:
+                self._send(400, {"error": "to is required"})
+                return
+            if not isinstance(ref, str) or not ref or len(ref) > 128:
+                self._send(400, {"error": "ref must be a non-empty string up to 128 chars"})
+                return
+            if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0 or amount > 1_000_000:
+                self._send(400, {"error": "amount must be a positive integer"})
+                return
+            if recipient == actor:
+                self._send(400, {"error": "cannot transfer to self"})
+                return
+            if state.safe:
+                with state.lock:
+                    if recipient not in state.users:
+                        self._send(404, {"error": "recipient not found"})
+                        return
+                    if state.users[actor]["balance"] < amount:
+                        self._send(409, {"error": "insufficient funds"})
+                        return
+                    state.users[actor]["balance"] -= amount
+                    state.users[recipient]["balance"] += amount
+                    state.add_ledger_locked(actor, "transfer", ref, -amount)
+                    state.add_ledger_locked(recipient, "transfer_in", ref, amount)
+                    payload = {
+                        "from": actor,
+                        "to": recipient,
+                        "amount": amount,
+                        "ref": ref,
+                        "balance": state.users[actor]["balance"],
+                    }
+                self._send(200, payload)
+                return
+            # Deliberate TOCTOU race: balance is checked here, spent after the delay.
+            with state.lock:
+                if recipient not in state.users:
+                    self._send(404, {"error": "recipient not found"})
+                    return
+                if state.users[actor]["balance"] < amount:
+                    self._send(409, {"error": "insufficient funds"})
+                    return
+            time.sleep(state.delay)
+            with state.lock:
+                state.users[actor]["balance"] -= amount
+                state.users[recipient]["balance"] += amount
+                state.add_ledger_locked(actor, "transfer", ref, -amount)
+                state.add_ledger_locked(recipient, "transfer_in", ref, amount)
+                payload = {
+                    "from": actor,
+                    "to": recipient,
+                    "amount": amount,
+                    "ref": ref,
+                    "balance": state.users[actor]["balance"],
+                }
             self._send(200, payload)
             return
 

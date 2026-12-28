@@ -28,6 +28,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -568,6 +569,65 @@ def build_raw_request(req: PreparedRequest, race_module: Any) -> tuple[Any, Any,
     return raw, endpoint, target
 
 
+def run_h1_multi_request_burst(
+    reqs: list[PreparedRequest],
+    built: list[tuple[Any, Any, str]],
+    count: int,
+    ctx: Context,
+    race_module: Any,
+    settle_ms: float,
+) -> list[dict[str, Any]]:
+    """Send count H1 requests built from reqs in round-robin order with last-byte sync."""
+    planned: list[dict[str, Any]] = []
+    for index in range(count):
+        request_index = index % len(reqs)
+        raw_req, endpoint, target = built[request_index]
+        wire = race_module.build_h1(raw_req, target, endpoint.host_header)
+        if len(wire) < 2:
+            raise HarnessError("race request is too short to synchronize")
+        planned.append(
+            {
+                "index": index,
+                "request_index": request_index,
+                "endpoint": endpoint,
+                "prefix": wire[:-1],
+                "final": wire[-1:],
+                "request_bytes": len(wire),
+            }
+        )
+    sockets: list[Any] = []
+    try:
+        for item in planned:
+            sockets.append(race_module.open_connection(item["endpoint"], ctx.timeout, ctx.insecure, ["http/1.1"]))
+        for sock, item in zip(sockets, planned):
+            sock.sendall(item["prefix"])
+        if settle_ms > 0:
+            time.sleep(settle_ms / 1000.0)
+        t0 = time.perf_counter()
+        for sock, item in zip(sockets, planned):
+            sock.sendall(item["final"])
+        t1 = time.perf_counter()
+        send_spread_ms = (t1 - t0) * 1000.0
+        with ThreadPoolExecutor(max_workers=min(count, 64)) as pool:
+            futures = [
+                pool.submit(race_module.read_h1_response, sock, item["index"], ctx.timeout, 4096, t1)
+                for sock, item in zip(sockets, planned)
+            ]
+            records = [future.result() for future in futures]
+        for record, item in zip(records, planned):
+            record["round"] = 1
+            record["request_bytes"] = item["request_bytes"]
+            record["send_spread_ms"] = round(send_spread_ms, 3)
+            record["request_index"] = item["request_index"]
+        return records
+    finally:
+        for sock in sockets:
+            try:
+                sock.close()
+            except OSError:
+                pass
+
+
 def summarize_statuses(records: list[dict[str, Any]], success_statuses: set[int]) -> tuple[dict[str, int], int]:
     counts = Counter(str(record.get("status")) for record in records)
     successes = sum(1 for record in records if record.get("status") in success_statuses)
@@ -587,7 +647,12 @@ def duration_stats(records: list[dict[str, Any]]) -> dict[str, float | None]:
     }
 
 
-def race_summary(records: list[dict[str, Any]], success_statuses: set[int], limit: int = 3) -> dict[str, Any]:
+def race_summary(
+    records: list[dict[str, Any]],
+    success_statuses: set[int],
+    limit: int = 3,
+    request_labels: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     counts, successes = summarize_statuses(records, success_statuses)
     samples = []
     for record in records[:limit]:
@@ -599,12 +664,27 @@ def race_summary(records: list[dict[str, Any]], success_statuses: set[int], limi
                 "body_preview": str(record.get("body_preview", ""))[:200],
             }
         )
-    return {
+    summary: dict[str, Any] = {
         "status_counts": counts,
         "success_count": successes,
         "duration_ms": duration_stats(records),
         "sample_responses": samples,
     }
+    if request_labels is not None:
+        by_request = []
+        for index, label in enumerate(request_labels):
+            subset = [record for record in records if record.get("request_index") == index]
+            subset_counts, subset_successes = summarize_statuses(subset, success_statuses)
+            by_request.append(
+                {
+                    "index": index,
+                    **label,
+                    "status_counts": subset_counts,
+                    "success_count": subset_successes,
+                }
+            )
+        summary["by_request"] = by_request
+    return summary
 
 
 def run_race_attempt(
@@ -627,6 +707,18 @@ def run_race_attempt(
     success_statuses = set(status_list(render(success_statuses_raw, variables, "success_statuses")))
     baseline_info: dict[str, Any] | None = None
     baseline = test.get("baseline")
+    request_spec = test.get("request")
+    requests_spec = test.get("requests")
+    multi_request = requests_spec is not None
+    if multi_request:
+        if request_spec is not None:
+            raise HarnessError("race test must use either request or requests, not both")
+        if baseline is not None:
+            raise HarnessError("multi-request race does not support baseline; use max_success")
+        if not isinstance(requests_spec, list) or len(requests_spec) < 2 or not all(isinstance(item, dict) for item in requests_spec):
+            raise HarnessError("race requests must be a list of at least two request objects")
+    elif not isinstance(request_spec, dict):
+        raise HarnessError("race test needs a request object or a requests list")
     if baseline is not None:
         if not isinstance(baseline, dict) or not isinstance(baseline.get("request"), dict):
             raise HarnessError("race baseline must be an object with request")
@@ -643,39 +735,60 @@ def run_race_attempt(
             "status_counts": {str(b_result.status): 1} if b_result.status is not None else {},
         }
 
-    request_spec = test.get("request")
-    if not isinstance(request_spec, dict):
-        raise HarnessError("race test needs a request object")
-    req = build_request(request_spec, ctx, variables)
-    attempt["request"] = {
-        "actor": req.actor,
-        "method": req.method,
-        "url": req.url,
-        "headers": redact_headers(req.headers),
-        "body_preview": preview_bytes(req.body, 4096),
-    }
+    if multi_request:
+        reqs = [build_request(item, ctx, variables) for item in requests_spec]
+        attempt["requests"] = [
+            {
+                "actor": req.actor,
+                "method": req.method,
+                "url": req.url,
+                "headers": redact_headers(req.headers),
+                "body_preview": preview_bytes(req.body, 4096),
+            }
+            for req in reqs
+        ]
+        attempt["multi_request"] = True
+    else:
+        reqs = [build_request(request_spec, ctx, variables)]
+        req = reqs[0]
+        attempt["request"] = {
+            "actor": req.actor,
+            "method": req.method,
+            "url": req.url,
+            "headers": redact_headers(req.headers),
+            "body_preview": preview_bytes(req.body, 4096),
+        }
     try:
-        raw, endpoint, target = build_raw_request(req, race_module)
-        count = int(render(test.get("count", 20), variables, "count"))
+        default_count = len(reqs) if multi_request else 20
+        count = int(render(test.get("count", default_count), variables, "count"))
         if not 2 <= count <= race_module.MAX_COUNT:
             raise HarnessError(f"race count must be between 2 and {race_module.MAX_COUNT}")
+        if multi_request and count < len(reqs):
+            raise HarnessError("race count must be at least the number of request variants")
         mode = str(render(test.get("mode", "h1"), variables, "mode")).lower()
         if mode not in {"h1", "h2"}:
             raise HarnessError("race mode must be h1 or h2")
-        if mode == "h2" and not endpoint.tls:
-            raise HarnessError("h2 race mode requires an https endpoint (ALPN h2)")
+        if multi_request and mode != "h1":
+            raise HarnessError("multi-request race supports mode h1 only")
         settle_ms = float(render(test.get("settle_ms", 20.0), variables, "settle_ms"))
-        args = argparse.Namespace(
-            mode=mode,
-            count=count,
-            rounds=1,
-            timeout=ctx.timeout,
-            settle_ms=settle_ms,
-            max_body=4096,
-            insecure=ctx.insecure,
-            quiet=True,
-        )
-        records = race_module.run_h1(args, raw, endpoint, target) if mode == "h1" else race_module.run_h2(args, raw, endpoint, target)
+        if multi_request:
+            built = [build_raw_request(req_item, race_module) for req_item in reqs]
+            records = run_h1_multi_request_burst(reqs, built, count, ctx, race_module, settle_ms)
+        else:
+            raw, endpoint, target = build_raw_request(reqs[0], race_module)
+            if mode == "h2" and not endpoint.tls:
+                raise HarnessError("h2 race mode requires an https endpoint (ALPN h2)")
+            args = argparse.Namespace(
+                mode=mode,
+                count=count,
+                rounds=1,
+                timeout=ctx.timeout,
+                settle_ms=settle_ms,
+                max_body=4096,
+                insecure=ctx.insecure,
+                quiet=True,
+            )
+            records = race_module.run_h1(args, raw, endpoint, target) if mode == "h1" else race_module.run_h2(args, raw, endpoint, target)
     except SystemExit as exc:
         findings.append({"code": "race_error", "message": str(exc.code or exc), "phase": "race"})
         attempt["race"] = {"error": str(exc.code or exc)}
@@ -685,8 +798,11 @@ def run_race_attempt(
         attempt["race"] = {"error": f"{type(exc).__name__}: {exc}"}
         return findings, attempt
 
-    summary = race_summary(records, success_statuses)
+    labels = [{"actor": req_item.actor, "method": req_item.method, "url": req_item.url} for req_item in reqs] if multi_request else None
+    summary = race_summary(records, success_statuses, request_labels=labels)
     summary.update({"mode": mode, "count": count})
+    if multi_request:
+        summary.update({"multi_request": True, "request_count": len(reqs)})
     if baseline_info is not None:
         summary["baseline_success_count"] = baseline_info["success_count"]
         summary["baseline_status"] = baseline_info["status"]

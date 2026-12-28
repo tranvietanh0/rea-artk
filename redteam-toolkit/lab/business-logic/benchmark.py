@@ -2,7 +2,7 @@
 """End-to-end benchmark for session-ingest.py + logic-harness.py against the local lab.
 
 The same harness spec is executed against:
-- a freshly started vulnerable lab server (expected to surface all four flawed flows)
+- a freshly started vulnerable lab server (expected to surface all nine flawed flows)
 - a freshly started --safe lab server (expected to surface zero invariant violations)
 
 The benchmark also injects real HAR captures through session-ingest.py so session
@@ -36,8 +36,24 @@ EXPECTED = {
     "unauthorized-approve": {"unexpected_status"},
     "mass-assignment-admin": {"assert_json_mismatch"},
     "coupon-race": {"race_success_limit"},
+    "refund-over-amount": {"assert_json_mismatch"},
+    "refund-pending-order": {"assert_json_mismatch"},
+    "cancel-approved-order": {"assert_json_mismatch"},
+    "transfer-race": {"race_success_limit"},
+    "refund-cancel-race": {"race_success_limit"},
 }
-ACTORS = {"alice": "alice-pass-123", "bob": "bob-pass-123", "admin": "admin-pass-123"}
+RACE_CHECKS = {
+    "coupon-race": {"baseline": True, "vulnerable_min_success": 2, "safe_success": 1},
+    "transfer-race": {"baseline": True, "vulnerable_min_success": 2, "safe_success": 1},
+    "refund-cancel-race": {"baseline": False, "multi": True, "vulnerable_min_success": 2, "safe_success": 1},
+}
+ACTORS = {
+    "alice": "alice-pass-123",
+    "bob": "bob-pass-123",
+    "carol": "carol-pass-123",
+    "dave": "dave-pass-123",
+    "admin": "admin-pass-123",
+}
 
 
 def free_ports(count: int) -> list[int]:
@@ -180,7 +196,11 @@ def run_harness(base_url: str, session_path: Path, report_path: Path) -> tuple[d
     return report, run.stdout, run.stderr
 
 
-def analyze(report: dict[str, Any], expected: dict[str, set[str]], require_race: str | None = None) -> dict[str, Any]:
+def analyze(
+    report: dict[str, Any],
+    expected: dict[str, set[str]],
+    race_checks: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     tests = {test["id"]: test for test in report["tests"]}
     detected: list[str] = []
     missing_codes: dict[str, list[str]] = {}
@@ -205,19 +225,35 @@ def analyze(report: dict[str, Any], expected: dict[str, set[str]], require_race:
     false_positives = sorted(set(detected) - set(expected))
     race_ok = True
     race_stats: dict[str, Any] = {}
-    if require_race and require_race in tests:
-        coupon_test = tests[require_race]
-        attempts = coupon_test.get("attempts", [])
-        race = attempts[0].get("race", {}) if attempts else {}
+    for test_id, rule in (race_checks or {}).items():
+        test = tests.get(test_id)
+        attempts = test.get("attempts", []) if test else []
+        race = attempts[0].get("race", {}) if attempts and isinstance(attempts[0], dict) else {}
         success_count = race.get("success_count")
-        min_success = 2 if expected else 1
-        race_ok = isinstance(success_count, int) and success_count >= min_success
-        race_stats = {
+        baseline_success = race.get("baseline_success_count")
+        stats = {
             "success_count": success_count,
             "status_counts": race.get("status_counts"),
-            "baseline_success_count": race.get("baseline_success_count"),
+            "baseline_success_count": baseline_success,
             "diverged": race.get("diverged"),
+            "mode": race.get("mode"),
+            "multi_request": bool(race.get("multi_request")),
+            "by_request": race.get("by_request"),
         }
+        ok = test is not None
+        if expected:
+            ok = ok and isinstance(success_count, int) and success_count >= int(rule.get("vulnerable_min_success", 2))
+            if rule.get("baseline"):
+                ok = ok and baseline_success == 1 and race.get("diverged") is True
+            if rule.get("multi"):
+                ok = ok and bool(race.get("multi_request")) and bool(race.get("by_request"))
+        else:
+            ok = ok and test.get("status") == "pass" and success_count == int(rule.get("safe_success", 1))
+            if rule.get("baseline"):
+                ok = ok and baseline_success == 1 and race.get("diverged") is False
+        stats["ok"] = bool(ok)
+        race_stats[test_id] = stats
+        race_ok = race_ok and bool(ok)
     passed = not missed and not false_positives and not missing_codes and race_ok
     return {
         "passed": passed,
@@ -227,7 +263,8 @@ def analyze(report: dict[str, Any], expected: dict[str, set[str]], require_race:
         "false_positives": false_positives,
         "missing_expected_codes": missing_codes,
         "race_check_passed": race_ok,
-        "race": race_stats,
+        "race": race_stats.get("coupon-race", {}),
+        "races": race_stats,
         "tests": details,
     }
 
@@ -297,7 +334,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             summary["runs"]["vulnerable"] = {
                 "base_url": vulnerable_url,
-                "analyzed": analyze(report, EXPECTED, require_race="coupon-race"),
+                "analyzed": analyze(report, EXPECTED, RACE_CHECKS),
                 "summary": report["summary"],
             }
             (vulnerable_dir / "harness.log").write_text(harness_stdout + harness_stderr, encoding="utf-8")
@@ -311,7 +348,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             summary["runs"]["safe"] = {
                 "base_url": safe_url,
-                "analyzed": analyze(safe_report, {}, require_race="coupon-race"),
+                "analyzed": analyze(safe_report, {}, RACE_CHECKS),
                 "summary": safe_report["summary"],
             }
             (safe_dir / "harness.log").write_text(safe_stdout + safe_stderr, encoding="utf-8")
@@ -336,6 +373,12 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"  {test_id}: {info['status']} findings={info['finding_count']} codes={','.join(info['codes']) or '-'}")
                 if analyzed["missing_expected_codes"]:
                     print(f"  missing expected codes: {analyzed['missing_expected_codes']}")
+                for race_id, race_info in sorted(analyzed["races"].items()):
+                    print(
+                        f"  race {race_id}: ok={race_info['ok']} success={race_info['success_count']} "
+                        f"baseline={race_info['baseline_success_count']} diverged={race_info['diverged']} "
+                        f"statuses={race_info['status_counts']} multi={race_info['multi_request']}"
+                    )
             print("result:", "PASS" if summary["passed"] else "FAIL")
         finally:
             stop_lab(vulnerable_proc)

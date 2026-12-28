@@ -111,6 +111,51 @@
           }
         }
       ]
+    },
+    {
+      "id": "replace-multi-request-race",
+      "description": "A multi-endpoint collision (refund + cancel) on one pending order must allow at most one success and no refund ledger effect.",
+      "kind": "race",
+      "setup": [
+        {
+          "actor": "alice",
+          "method": "POST",
+          "path": "/api/orders",
+          "json": {"amount": 50},
+          "expect_status": [200, 201],
+          "extract": {"order_id": "json:id"}
+        }
+      ],
+      "requests": [
+        {
+          "actor": "alice",
+          "method": "POST",
+          "path": "/api/orders/{{order_id}}/refund",
+          "json": {"amount": 50}
+        },
+        {
+          "actor": "alice",
+          "method": "POST",
+          "path": "/api/orders/{{order_id}}/cancel"
+        }
+      ],
+      "count": 4,
+      "mode": "h1",
+      "settle_ms": 20,
+      "max_success": 1,
+      "verify": [
+        {
+          "actor": "alice",
+          "method": "GET",
+          "path": "/api/wallet",
+          "expect_status": [200],
+          "assert_count": {
+            "path": "ledger",
+            "where": {"kind": "refund", "ref": "{{order_id}}"},
+            "equals": 0
+          }
+        }
+      ]
     }
   ]
 }

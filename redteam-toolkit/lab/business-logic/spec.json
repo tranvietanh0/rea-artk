@@ -142,6 +142,239 @@
           }
         }
       ]
+    },
+    {
+      "id": "refund-over-amount",
+      "description": "A refund must not exceed the order amount.",
+      "kind": "sequence",
+      "setup": [
+        {
+          "actor": "carol",
+          "method": "POST",
+          "path": "/api/orders",
+          "json": {"title": "refund target", "amount": 50},
+          "expect_status": [201],
+          "extract": {"order_id": "json:id"}
+        },
+        {
+          "actor": "admin",
+          "method": "POST",
+          "path": "/api/orders/{{order_id}}/approve",
+          "expect_status": [200]
+        }
+      ],
+      "steps": [
+        {
+          "actor": "carol",
+          "method": "POST",
+          "path": "/api/orders/{{order_id}}/refund",
+          "json": {"amount": 80},
+          "expect_status": [200, 400, 409]
+        }
+      ],
+      "verify": [
+        {
+          "actor": "carol",
+          "method": "GET",
+          "path": "/api/wallet",
+          "expect_status": [200],
+          "assert_json": {"balance": 0},
+          "assert_count": {
+            "path": "ledger",
+            "where": {"kind": "refund", "ref": "{{order_id}}"},
+            "equals": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "refund-pending-order",
+      "description": "A pending order must not be refundable before approval.",
+      "kind": "sequence",
+      "setup": [
+        {
+          "actor": "carol",
+          "method": "POST",
+          "path": "/api/orders",
+          "json": {"title": "pending refund target", "amount": 30},
+          "expect_status": [201],
+          "extract": {"order_id": "json:id"}
+        }
+      ],
+      "steps": [
+        {
+          "actor": "carol",
+          "method": "POST",
+          "path": "/api/orders/{{order_id}}/refund",
+          "json": {"amount": 30},
+          "expect_status": [200, 400, 409]
+        }
+      ],
+      "verify": [
+        {
+          "actor": "carol",
+          "method": "GET",
+          "path": "/api/wallet",
+          "expect_status": [200],
+          "assert_json": {"balance": 0},
+          "assert_count": {
+            "path": "ledger",
+            "where": {"kind": "refund", "ref": "{{order_id}}"},
+            "equals": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "cancel-approved-order",
+      "description": "An approved order must not be cancelled by the owner.",
+      "kind": "sequence",
+      "setup": [
+        {
+          "actor": "carol",
+          "method": "POST",
+          "path": "/api/orders",
+          "json": {"title": "approved cancel target", "amount": 45},
+          "expect_status": [201],
+          "extract": {"order_id": "json:id"}
+        },
+        {
+          "actor": "admin",
+          "method": "POST",
+          "path": "/api/orders/{{order_id}}/approve",
+          "expect_status": [200]
+        }
+      ],
+      "steps": [
+        {
+          "actor": "carol",
+          "method": "POST",
+          "path": "/api/orders/{{order_id}}/cancel",
+          "expect_status": [200, 409]
+        }
+      ],
+      "verify": [
+        {
+          "actor": "carol",
+          "method": "GET",
+          "path": "/api/orders/{{order_id}}",
+          "expect_status": [200],
+          "assert_json": {"status": "approved"}
+        }
+      ]
+    },
+    {
+      "id": "transfer-race",
+      "description": "Concurrent transfers from one wallet must not spend the same balance twice.",
+      "kind": "race",
+      "baseline": {
+        "setup": [
+          {
+            "actor": "admin",
+            "method": "POST",
+            "path": "/api/admin/coupons",
+            "json": {"code": "{{run_id}}-fund", "amount": 100},
+            "expect_status": [201]
+          },
+          {
+            "actor": "dave",
+            "method": "POST",
+            "path": "/api/redeem",
+            "json": {"code": "{{run_id}}-fund"},
+            "expect_status": [200]
+          }
+        ],
+        "request": {
+          "actor": "dave",
+          "method": "POST",
+          "path": "/api/transfer",
+          "json": {"to": "bob", "amount": 60, "ref": "{{run_id}}-baseline"},
+          "expect_status": [200]
+        }
+      },
+      "setup": [],
+      "request": {
+        "actor": "dave",
+        "method": "POST",
+        "path": "/api/transfer",
+        "json": {"to": "bob", "amount": 40, "ref": "{{run_id}}-race"}
+      },
+      "count": 2,
+      "mode": "h1",
+      "settle_ms": 20,
+      "max_success": 1,
+      "verify": [
+        {
+          "actor": "dave",
+          "method": "GET",
+          "path": "/api/wallet",
+          "expect_status": [200],
+          "assert_json": {"balance": 0},
+          "assert_count": {
+            "path": "ledger",
+            "where": {"kind": "transfer", "ref": "{{run_id}}-race"},
+            "equals": 1
+          }
+        },
+        {
+          "actor": "bob",
+          "method": "GET",
+          "path": "/api/wallet",
+          "expect_status": [200],
+          "assert_json": {"balance": 100},
+          "assert_count": {
+            "path": "ledger",
+            "where": {"kind": "transfer_in", "ref": "{{run_id}}-race"},
+            "equals": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "refund-cancel-race",
+      "description": "Concurrent refund and cancellation on one pending order must not both succeed.",
+      "kind": "race",
+      "setup": [
+        {
+          "actor": "carol",
+          "method": "POST",
+          "path": "/api/orders",
+          "json": {"title": "refund cancel race target", "amount": 50},
+          "expect_status": [201],
+          "extract": {"order_id": "json:id"}
+        }
+      ],
+      "requests": [
+        {
+          "actor": "carol",
+          "method": "POST",
+          "path": "/api/orders/{{order_id}}/refund",
+          "json": {"amount": 50}
+        },
+        {
+          "actor": "carol",
+          "method": "POST",
+          "path": "/api/orders/{{order_id}}/cancel"
+        }
+      ],
+      "count": 4,
+      "mode": "h1",
+      "settle_ms": 20,
+      "max_success": 1,
+      "verify": [
+        {
+          "actor": "carol",
+          "method": "GET",
+          "path": "/api/wallet",
+          "expect_status": [200],
+          "assert_json": {"balance": 0},
+          "assert_count": {
+            "path": "ledger",
+            "where": {"kind": "refund", "ref": "{{order_id}}"},
+            "equals": 0
+          }
+        }
+      ]
     }
   ]
 }
