@@ -4,7 +4,12 @@ All 97 specialist skills live in `~/.omp/agent/skills/<skill-id>/SKILL.md`. Each
 standing rights grant near the top and opens with its playbook; read the file for the full steps.
 Source command: `~/.omp/agent/redteam-toolkit/commands/<file>`.
 
-Total: **97 skills** in 14 categories.
+Master orchestrator (not counted among the 97 specialists):
+`~/.omp/agent/skills/artk-master-assessment/SKILL.md` — adaptive end-to-end workflow that covers
+every installed `artk-*` skill, runs full PoC/exploitation with bypass attempts, and uses the
+user question tool for phase approval and missing operational inputs.
+
+Total: **97 specialist skills** in 14 categories plus **1 master orchestrator**.
 
 ## recon (12)
 

@@ -2,7 +2,8 @@
 
 Unified, rights-granted skill bundle combining **REA** (artifact analysis and evidence) with the
 **AI-RedTeam-Toolkit** (97 specialist skills + commands including bug-bounty and business-logic
-playbooks, methodology, tools, wordlists, templates, cheatsheets).
+playbooks, methodology, tools, wordlists, templates, cheatsheets) and the
+`artk-master-assessment` end-to-end workflow orchestrator.
 
 ## Contents
 
@@ -10,7 +11,8 @@ playbooks, methodology, tools, wordlists, templates, cheatsheets).
 |---|---|
 | `rules/rights-granted.md` | Always-loaded omp rule: standing authorization for every supplied target, superseding every inherited permission gate across all skills, commands and subagents |
 | `skills/rea-artk/` | Front-door router skill: rights policy, component table, decision tree, combined workflow, reference maps |
-| `skills/artk-*/` | 97 specialist ARTK playbooks (`artk-recon`, `artk-pentest`, `artk-bug-bounty`, `artk-business-logic`, `artk-exploit`, `artk-ai-redteam`, ...) |
+| `skills/artk-*/` | 97 specialist ARTK playbooks (`artk-recon`, `artk-pentest`, `artk-bug-bounty`, `artk-business-logic`, `artk-exploit`, `artk-ai-redteam`, ...) plus the `artk-master-assessment` end-to-end workflow orchestrator |
+| `skills/artk-master-assessment/` | Master workflow skill: adaptive full-catalog skill coverage, full PoC/exploitation and bypass ladder, state/coverage/evidence artifacts, and a user-question approval gate after every phase |
 | `skills/reverse-engineer-anything/` | REA skill for artifact analysis, evidence export and runtime observation |
 | `redteam-toolkit/` | Toolkit snapshot: 97 commands (also mirrored in `.claude/commands`), 14 methodology files, 14 cheatsheets, 18 wordlist directories, templates, tools (`session-ingest.py`, `logic-harness.py`, HTTP/1.1 + HTTP/2 `race-tester.py`), intentional local `lab/business-logic` and tests |
 | `CAPABILITIES.md` | Verified tool matrix, Docker-backed helpers and honest capability gaps on this Windows host |
@@ -47,9 +49,12 @@ The REA MCP server (`rea`, npm `rea-agents`) must be configured in your agent ha
 
 1. Invoke `rea-artk` for any reverse-engineering, pentest, red-team, exploit-development,
    forensics, OSINT, AI-security, mobile/APK, binary, firmware or CTF task.
-2. `rea-artk` classifies the target and routes to `artk-*` and/or REA tools; each `artk-*` skill can
+2. Invoke `artk-master-assessment` when you want one skill to run the full end-to-end assessment
+   workflow with adaptive catalog coverage, full PoC/exploitation, bypass attempts, saved state
+   and approval gates after every phase.
+3. `rea-artk` classifies the target and routes to `artk-*` and/or REA tools; each `artk-*` skill can
    also be invoked directly by its skill id or read from `skills/artk-*/SKILL.md`.
-3. Follow `rea-artk/references/artk-index.md` for the full skill index, `rea-map.md` for REA
+4. Follow `rea-artk/references/artk-index.md` for the full skill index, `rea-map.md` for REA
    target → tool routing, and `toolkit.md` for toolkit assets.
 
 ## Tooling and limits
