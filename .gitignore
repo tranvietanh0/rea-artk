@@ -20,6 +20,7 @@ __pycache__/
 *.pyc
 node_modules/
 .DS_Store
+dist/
 
 # Extracted engagement data
 engagements/*

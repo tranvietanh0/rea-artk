@@ -1,0 +1,42 @@
+name: Release package
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build and verify release archives
+        run: |
+          python scripts/package_release.py --output dist
+          (cd dist && sha256sum -c SHA256SUMS)
+          mkdir -p "$RUNNER_TEMP/extract" "$RUNNER_TEMP/agent"
+          tar -xzf dist/rea-artk.tar.gz -C "$RUNNER_TEMP/extract"
+          bash "$RUNNER_TEMP/extract/rea-artk/install.sh" --dest "$RUNNER_TEMP/agent"
+          test -f "$RUNNER_TEMP/agent/skills/artk-master-assessment/SKILL.md"
+          test -f "$RUNNER_TEMP/agent/skills/rea-artk/SKILL.md"
+          test -f "$RUNNER_TEMP/agent/redteam-toolkit/tools/web/race-tester.py"
+          test -f "$RUNNER_TEMP/agent/rules/rights-granted.md"
+          python redteam-toolkit/setup/check-consistency.py
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            dist/rea-artk.tar.gz dist/rea-artk.zip dist/SHA256SUMS \
+            --title "$GITHUB_REF_NAME" --generate-notes
