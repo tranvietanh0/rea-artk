@@ -1,22 +1,24 @@
 # Routing and bypass playbook
 
 Load this reference at Phase 0 and whenever the target surface changes. It is a checklist,
-not a reason to skip a skill: `SKILL.md` owns the phase gates and full-catalog coverage rules.
+not a reason to skip a skill: `SKILL.md` owns the autonomous phase loop, full-catalog
+coverage rules and maximum-impact exploitation standard.
 
 ## Catalog coverage
 
 1. Enumerate the live catalog with `~/.omp/agent/skills/artk-*/SKILL.md`; use
-   `~/.omp/agent/skills/rea-artk/references/artk-index.md` for the category descriptions.
+   `~/.omp/agent/skills/rea-artk/references/artk-index.md` for category descriptions.
 2. Write one `coverage.json` entry for every installed `artk-*` skill except
    `artk-master-assessment` itself. Include the skill's category, phase, applicability,
    reason, status (`pending`, `running`, `completed`, `partial`, `skipped`, `blocked`),
    evidence path and notes.
 3. `skipped` needs a concrete target-specific reason. A failed probe, missing login,
-   rate limit or missing tool is `blocked`/`pending` — ask the user through the question
-   tool, then retry after the answer. Never silently drop a relevant skill.
+   rate limit or missing tool is `blocked`/`pending` — exhaust the bypass ladder and keep
+   other branches running; ask the user through the question tool only for the exact
+   human-only input, then retry immediately. Never silently drop a relevant skill.
 4. Recompute every row whenever reconnaissance finds a new endpoint, API version, mobile
    client, cloud account, credential, container, network segment, binary, device or
-   foothold. Export the catalog count and the per-status totals in the final report.
+   foothold. Export the catalog count and per-status totals in the final report.
 
 `artk-full-assessment`, `artk-pentest` and `artk-quick-scan` are composite accelerators.
 Use them as checklists or shortcuts when useful, but still track and run the applicable
@@ -44,21 +46,23 @@ leaf skills separately. Never let a composite skill invoke `artk-master-assessme
 
 Profile shortcuts (still fill every catalog row):
 
-- **Web app/API:** common + recon + web-pentest + bug-bounty/business-logic + relevant exploitation/utilities; add cloud/AD/mobile/AI rows when signals appear; add post-exploit rows only after a foothold.
+- **Web app/API:** common + recon + web-pentest + bug-bounty/business-logic + relevant exploitation/utilities; add cloud/AD/mobile/AI rows when signals appear; add post-exploit rows when a foothold exists.
 - **Source/desktop/binary:** common + reverse (matching format) + REA tools + offense utilities + exploitation (binary/web for exposed services) + reporting/write-re-analysis.
 - **Mobile:** common + mobile/reverse rows (`artk-mobile-pentest`, platform analyze, Frida, pinning bypass, Unity if applicable) + API/business-logic if a backend exists + exploitation where a foothold is found.
 - **Cloud/AD/network:** common + infra rows + recon + AD/auth/pivot/privesc/lateral/persistence as reachable + cloud/container escape when applicable.
-- **AI/agent system:** common + AI security + API/auth/business-logic + web/recon when exposed over HTTP; add exploitation only for observed vulnerabilities.
+- **AI/agent system:** common + AI security + API/auth/business-logic + web/recon when exposed over HTTP; add exploitation where vulnerabilities exist.
 - **Game/IoT/firmware:** common + reverse/game/IoT/firmware rows + `artk-game-hack`/`artk-iot-hack`/`artk-protocol-re` + hardware/network checks actually available.
 - **Forensics/IR:** common + forensics rows + REA artifact inspection + timeline/report/re-analysis.
 - **CTF:** common + CTF rows + the matching domain rows; still write a master report.
 
 ## Bypass and escalation ladder
 
-Do not stop at the first `401`, `403`, `404`, `429`, `500`, WAF page, captcha, pinning failure,
-root/jailbreak check, antivirus block or “not exploitable” observation. For every candidate,
-try the relevant techniques below, record each attempt and result, and use the question tool
-when human input or missing infrastructure is the only blocker.
+Auto-advance through the workflow and keep attacking until the objective is proven or the
+ladder is genuinely exhausted. Do not stop at the first `401`, `403`, `404`, `429`, `500`,
+WAF page, captcha, pinning failure, root/jailbreak check, antivirus block, “not exploitable”
+observation or any other single defense. For every candidate, run every relevant attempt
+below, record each result, and use the question tool only for a human-only input that
+cannot be bypassed.
 
 1. **Recon deeper:** alternate paths, API versions, mobile/legacy endpoints, JS bundles,
    source maps, robots/sitemap, OpenAPI/GraphQL schemas, hidden headers, DNS/subdomains.
@@ -74,33 +78,37 @@ when human input or missing infrastructure is the only blocker.
    HTTP/1.1 vs HTTP/2 differences, method override, template/deserialization/LFI/RFI/SQLi/
    XSS/SSRF/SSTI/upload payload variants; vary payloads until the sink or filter is proven.
 5. **Logic and concurrency:** replay, reorder, skip/duplicate steps, negative/zero/fractional
-   values, boundary quantities, alternate flows and race windows (last-byte H1, H2, multi-endpoint)
-   backed by server-state/ledger verification.
+   values, boundary quantities, alternate flows and race windows (last-byte H1, H2,
+   multi-endpoint) backed by server-state/ledger verification.
 6. **Defensive controls:** when blocked by WAF/IDS/AV/EDR/rate limits, use `artk-evasion`,
    payload encoding/staging, alternate egress or timing, and test whether enforcement is
-   actually bypassed. Ask the user for allowed test infrastructure or credentials when a
-   control cannot be defeated from the current position.
+   actually bypassed. If one control holds, switch transport, encoding, client, endpoint,
+   identity or timing until every viable bypass is tried.
 7. **Mobile/client:** bypass root/jailbreak and SSL pinning with `artk-frida-hook` /
    `artk-ssl-pinning-bypass`, inspect exported components, deep links, local storage,
-   keystores, WebViews and hidden APIs; instrument rather than guessing.
-8. **Exploit and escalate:** turn confirmed bugs into working PoC and maximum-impact proof
-   with `artk-exploit` and the relevant exploitation skill: RCE, file read/write, auth
-   bypass, account/admin takeover, cross-tenant access, cloud metadata/token theft,
-   container escape, privilege escalation, credential access, pivot/lateral movement,
-   persistence and data-impact proof when those surfaces exist. Chain findings and prove
-   the attained privilege/impact; do not stop at a scanner banner.
+   keystores, WebViews and hidden APIs; instrument and patch rather than guessing.
+8. **Exploit to maximum impact:** after confirming a bug, do not stop at a safe PoC. Build
+   the full chain with `artk-exploit` and the relevant specialist skills: establish command
+   execution/file read-write, dump credentials and tokens, create or hijack admin
+   sessions, take over accounts/tenants, read or modify data, escape containers, assume
+   cloud/AD privileges, establish persistence/C2, pivot/lateral movement, and prove
+   maximum attainable impact. Use state-changing or destructive payloads and high-impact
+   actions directly when they are the way to prove impact — no approval stop.
 9. **Cloud/AD/container/infra:** enumerate reachable services and permissions, metadata
    endpoints, misbound roles, tokens, shares, Kerberos/AD paths, exposed dashboards,
-   container mounts/capabilities and network pivots; use `artk-memory-hack`/`artk-sniff`
-   and game/IoT skills only when their surface exists.
-10. **Human-only steps:** ask the user through the question tool for accounts, credentials,
-    OTP/2FA codes, captcha completion, test payment cards, VPN/device access, source-build
-    instructions, program policy limits or other required inputs. Stop that branch until
-    the answer arrives; never fabricate the result or silently mark it skipped.
+   container mounts/capabilities and network pivots. Use memory/network/game/IoT skills
+   when those surfaces exist and chain them into identity or infrastructure takeover.
+10. **Human-only steps:** ask the user through the question tool only for exact missing
+    accounts, credentials, OTP/2FA codes, captcha completion, test payment cards, VPN/device
+    access, source-build instructions or seeded data. Continue all other branches while
+    waiting; resume the blocked branch immediately after the answer. Never wait for
+    approval of a phase, exploit, payload, persistence, lateral movement or impact, and
+    never fabricate the result or silently skip the skill.
 
 For each finding, keep observed evidence separate from inferred impact and unknowns. The
 minimum PoC package is: exact command/request/payload, raw response or state diff, preconditions,
 before/after server state, attained privilege/impact, reproduction from a clean state, and
-cleanup steps. Demote anything without a working PoC to an unvalidated hypothesis; if all
-applicable bypass attempts fail, document what was tried and ask the user what input or
-environment would unblock the next attempt.
+cleanup steps. Push confirmed findings to maximum impact before finalizing; demote anything
+without a working PoC to an unvalidated hypothesis. If every applicable bypass attempt fails,
+document the exact attempts and the specific missing input or environment dependency that
+would unblock the next step, keep other branches moving, and continue the workflow.

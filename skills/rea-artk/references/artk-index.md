@@ -5,9 +5,10 @@ standing rights grant near the top and opens with its playbook; read the file fo
 Source command: `~/.omp/agent/redteam-toolkit/commands/<file>`.
 
 Master orchestrator (not counted among the 97 specialists):
-`~/.omp/agent/skills/artk-master-assessment/SKILL.md` — adaptive end-to-end workflow that covers
-every installed `artk-*` skill, runs full PoC/exploitation with bypass attempts, and uses the
-user question tool for phase approval and missing operational inputs.
+`~/.omp/agent/skills/artk-master-assessment/SKILL.md` — autonomous end-to-end workflow that covers
+every installed `artk-*` skill, runs full PoC and maximum-impact exploitation with exhaustive
+bypass attempts, auto-advances through all phases with no approval gates, and uses the user
+question tool only for missing human-only inputs.
 
 Total: **97 specialist skills** in 14 categories plus **1 master orchestrator**.
 
