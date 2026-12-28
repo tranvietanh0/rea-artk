@@ -43,6 +43,13 @@ Pick fewer programs and go deeper. Before investing hours, collect:
 - **Policy risks**: prohibited actions (e.g. automated scanning, DoS, social engineering),
   data-handling rules, disclosure terms, safe-harbour language, duplicate criteria. Read the
   policy before sending a single request.
+- **HackerOne landscape and policy mining**: [`../../skills/artk-business-logic/references/hackerone-program-research.md`](../../skills/artk-business-logic/references/hackerone-program-research.md)
+  records observed directory filter URLs, a dated 2026-12-28 snapshot of app categories
+  (dating/social, live/media, travel, delivery, fintech/crypto, telecom/UCaaS, SaaS/cloud/AI,
+  enterprise/IoT/health, etc.) and a program-page checklist. Re-check live scope/policy before
+  testing; in the snapshot POF is invitation-only with automated testing prohibited, and Tinder
+  prioritizes non-public data, account takeover, editing other users' data, forcing matches and
+  precise location exposure over paywall bypass.
 
 Maintain a small target roster (for example 2–4 active programs) and rotate when a program shows
 low validity, slow triage or payout abuse. Track time, attempts, valid reports, duplicates,
@@ -55,6 +62,11 @@ severity and payout; double down where your validity rate and payouts are highes
 Before deep scanning, answer: What does this company sell? How does it make money? Who are the
 users and tenants? What data is sensitive? What actions move money, grant authority or change
 state? Where are the help center, API docs, changelog, SDKs, mobile apps and status page?
+Classify the app type (dating/social discovery, live/media, messaging/UCaaS, SaaS/cloud/AI,
+enterprise/IoT/health, ...) and load the matching pack in
+[`../../skills/artk-business-logic/references/app-type-playbooks.md`](../../skills/artk-business-logic/references/app-type-playbooks.md);
+combine it with the matching domain pack in
+[`business-domain-playbooks.md`](../../skills/artk-business-logic/references/business-domain-playbooks.md).
 
 Build a feature map: signup/login/SSO, org/team/invites, billing/subscriptions, payments/refunds,
 coupons/credits, orders/bookings, exports/imports, integrations/webhooks, admin/support,

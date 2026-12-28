@@ -1,0 +1,136 @@
+{
+  "target": "https://app.example.com",
+  "business_model": "e-commerce / B2C retail",
+  "domain_packs": ["e-commerce"],
+  "updated_at": "YYYY-MM-DD",
+  "sources": [
+    {
+      "type": "pricing",
+      "reference": "https://app.example.com/pricing",
+      "notes": "Plans, trial limits, refund and cancellation rules"
+    },
+    {
+      "type": "api-docs",
+      "reference": "/openapi.json",
+      "notes": "Checkout, payment webhook and return endpoints"
+    }
+  ],
+  "actors": [
+    {
+      "id": "A",
+      "role": "customer",
+      "tenant": "tenant-A",
+      "plan": "free",
+      "notes": "Primary test account"
+    },
+    {
+      "id": "B",
+      "role": "customer",
+      "tenant": "tenant-B",
+      "plan": "paid",
+      "notes": "Second-tenant test account"
+    },
+    {
+      "id": "support",
+      "role": "support",
+      "tenant": "platform",
+      "plan": "n/a",
+      "notes": "Only if reachable with a test role"
+    }
+  ],
+  "flows": [
+    {
+      "id": "checkout",
+      "name": "Cart to paid order",
+      "business_value": "captured payment and order creation",
+      "priority": "critical",
+      "actors": ["anonymous", "A", "B"],
+      "objects": ["cart", "coupon", "order", "payment", "inventory"],
+      "entrypoints": [
+        "POST /api/cart/items",
+        "POST /api/checkout/quote",
+        "POST /api/orders",
+        "POST /api/payments/webhook"
+      ],
+      "source_of_truth": ["order DB", "payment gateway", "inventory service"],
+      "states": ["cart", "quoted", "pending_payment", "paid", "cancelled", "refunded"],
+      "invariants": [
+        {
+          "id": "INV-CHK-01",
+          "statement": "Charged total equals server-derived items, tax and shipping minus valid discounts in one currency.",
+          "status": "pending",
+          "tests": [],
+          "evidence": []
+        },
+        {
+          "id": "INV-CHK-02",
+          "statement": "A coupon can be redeemed only within its eligibility scope and usage limits, including under concurrency.",
+          "status": "pending",
+          "tests": [],
+          "evidence": []
+        },
+        {
+          "id": "INV-CHK-03",
+          "statement": "Payment webhooks are authenticated, idempotent and cannot transition a cancelled or unrelated order.",
+          "status": "pending",
+          "tests": [],
+          "evidence": []
+        }
+      ],
+      "test_status": "pending",
+      "worksheet": "business/checkout-worksheet.md",
+      "harness_spec": "business/checkout-logic.json",
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "refund",
+      "name": "Return and refund",
+      "business_value": "reversal of captured payment and inventory restock",
+      "priority": "critical",
+      "actors": ["A", "B", "support"],
+      "objects": ["order", "payment", "refund", "return", "inventory"],
+      "entrypoints": ["POST /api/orders/{id}/refund", "POST /api/returns"],
+      "source_of_truth": ["payment gateway", "refund ledger", "return state"],
+      "states": ["paid", "return_requested", "returned", "refund_pending", "refunded", "disputed"],
+      "invariants": [
+        {
+          "id": "INV-REF-01",
+          "statement": "Total refunds never exceed the captured payment minus prior refunds and follow the return policy.",
+          "status": "pending",
+          "tests": [],
+          "evidence": []
+        },
+        {
+          "id": "INV-REF-02",
+          "statement": "Concurrent refund and cancellation on one order cannot both complete or create duplicate ledger entries.",
+          "status": "pending",
+          "tests": [],
+          "evidence": []
+        }
+      ],
+      "test_status": "pending",
+      "worksheet": "business/refund-worksheet.md",
+      "harness_spec": "business/refund-logic.json",
+      "evidence": [],
+      "notes": ""
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "flow_id": "checkout",
+      "invariant_ids": ["INV-CHK-01"],
+      "status": "candidate",
+      "summary": "Quote response reflected a client-supplied total; confirm whether the created order charged it.",
+      "evidence": "evidence/checkout/quote-tamper.jsonl"
+    }
+  ],
+  "totals": {
+    "critical_flows": 2,
+    "completed_critical_flows": 0,
+    "pending_critical_flows": 2,
+    "blocked_critical_flows": 0,
+    "confirmed_findings": 0
+  }
+}

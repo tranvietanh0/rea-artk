@@ -24,17 +24,28 @@ python ~/.omp/agent/redteam-toolkit/tools/web/session-ingest.py \
 
 - Treat `session.json` and exported raw requests as secrets (live Cookie/Authorization/CSRF values; chmod 600, never commit or paste into reports).
 - Note every server-returned field: IDs, price, total, currency, coupon, role, tenant/owner IDs, status, timestamps, idempotency keys, webhook signatures.
-- Find docs, help center, pricing, changelog, API specs, JS bundles and old/mobile clients that show extra fields, flows or endpoints.
+- Find pricing/plans, help center, terms, refund/cancellation/shipping policies, changelog, status page, API/OpenAPI/GraphQL docs, JS bundles, old/mobile clients and disclosed reports that show business rules, extra fields, flows or endpoints. Note alternate entry points: guest, admin/support, email links, webhooks, imports/exports, async jobs and old API/mobile versions.
+
+## Phase 0.5 — Research the business domain
+
+Before endpoint modeling, load `~/.omp/agent/skills/artk-business-logic/references/business-domain-playbooks.md` and `~/.omp/agent/skills/artk-business-logic/references/app-type-playbooks.md`, then select matching domain packs (e-commerce, marketplace, SaaS, fintech, booking, logistics, social/gaming, AI, other verticals) and app-type packs (dating/social discovery, social/live/adult, messaging/realtime/UCaaS, media, travel, delivery, fintech/crypto, developer/cloud/AI, enterprise/IoT/health). Use `~/.omp/agent/skills/artk-business-logic/references/hackerone-program-research.md` for HackerOne directory filters, the dated landscape snapshot and program-mining checklist.
+
+- Classify the business/revenue model, value flows, actors/tenants, value objects/ledgers, server-side source of truth and external providers (payment, KYC, shipping, SSO/SCIM, webhooks, AI/tool APIs).
+- Trace critical flows end to end (happy path plus failure/cancel/expiry/retry/dispute/revoke) from docs, API/JS/mobile evidence and live captures; rank by money/authority/data/inventory impact.
+- Write `business/model.md`; copy `~/.omp/agent/redteam-toolkit/templates/bug-bounty/business-coverage.json` to `workflow/business-coverage.json`; add one row per critical flow with actors, objects, entry points, source of truth, states, falsifiable invariants and dishonest-user hypotheses.
+- Write invariants before testing: value/payment, entitlement/authority, ownership/tenant, lifecycle/time, concurrency/idempotency, privacy/compliance. Use the domain and app-type pack tests in addition to Phase 2, not as a replacement.
+- For HackerOne targets, read the live program page, scopes, policy versions, exclusions and Hacktivity before traffic; record the program URL, fetched date, policy version and automation/account/data rules in `business/model.md` and the worksheet header.
+- Coverage rule: critical flows must finish `completed`/`partial` with evidence or `blocked` after bypass; `skipped` only with a concrete target-specific reason. Generic parameter tests do not close a flow.
 
 ## Phase 1 — Model actors, objects, actions, state and invariants
 
-Fill the worksheet:
+Fill one worksheet per critical flow and maintain `workflow/business-coverage.json`:
 
 1. **Actors** — auth state, role, tenant, plan, balance; test account for each.
-2. **Objects** — order, cart, coupon, wallet, invoice, booking, invite, API key, file, seat, report; record every ID and linkage (owner, tenant, parent).
+2. **Objects** — order, cart, coupon, wallet, invoice, booking, invite, API key, file, seat, report; record every ID and linkage (owner, tenant, parent), server-side source of truth/ledger and client-supplied vs server-derived values.
 3. **Actions** — create, update, cancel, approve, pay, refund, redeem, invite, export, transfer, withdraw, retry, verify, upgrade/downgrade, delete/restore.
 4. **States and transitions** — server-side values, side effects, async jobs, caches, external provider state; draw the state machine.
-5. **Invariants** — what must always be true. Write them before testing; each invariant gets at least one adversarial test.
+5. **Invariants** — what must always be true. Write them before testing; each invariant gets at least one adversarial test and a status in `business-coverage.json`.
 
 Run the **"dishonest user" exercise**: for each feature, describe how a self-interested user would get value, avoid payment, gain authority, read another tenant's data or keep access after revocation. Turn each idea into a concrete request.
 
@@ -138,7 +149,7 @@ Verify the harness itself against the bundled intentionally-vulnerable local lab
 6. Save minimal raw request/response, IDs, timestamps and before/after state in the worksheet.
 7. Search disclosed reports/Hacktivity for duplicates; pivot to a distinct variant/chain if duplicate.
 
-High-value recipes: e-commerce checkout (price/coupon/currency/refund/inventory), SaaS org/billing (invite/seat/role/trial/SSO/API keys/export), fintech wallet (negative/fee/rounding/withdraw race/webhook/KYC), booking (double-book/hold/price change/cancel refund/payout), API/GraphQL (mass assignment, batching, field authz, old versions).
+High-value recipes: e-commerce checkout (price/coupon/currency/refund/inventory), SaaS org/billing (invite/seat/role/trial/SSO/API keys/export), fintech wallet (negative/fee/rounding/withdraw race/webhook/KYC), booking (double-book/hold/price change/cancel refund/payout), dating/social discovery (match consent, proximity/location privacy, private media, block/unmatch/deletion, verification, premium/consumables), messaging/UCaaS (conversation membership, WebSocket authz, push previews, recordings), API/GraphQL (mass assignment, batching, field authz, old versions). Full vertical flows, invariants and attack chains are in `~/.omp/agent/skills/artk-business-logic/references/business-domain-playbooks.md`; app-class surfaces and dating-specific tests are in `~/.omp/agent/skills/artk-business-logic/references/app-type-playbooks.md`. Update invariant results, worksheet/harness evidence and flow status in `workflow/business-coverage.json` after every flow; close all critical rows before reporting.
 
 ## Phase 4 — Validate and report
 
@@ -146,9 +157,13 @@ Before reporting: reproducible from a fresh session; persisted server-side effec
 
 ## References and tooling
 
+- `~/.omp/agent/skills/artk-business-logic/references/business-domain-playbooks.md` — business-first research protocol, vertical playbooks and coverage rules.
+- `~/.omp/agent/skills/artk-business-logic/references/app-type-playbooks.md` — app-class surfaces and tests: dating/social discovery, social/live/adult, messaging/realtime/UCaaS, media, developer/cloud/AI, enterprise/IoT/health, cross-app mobile/media/session checklist.
+- `~/.omp/agent/skills/artk-business-logic/references/hackerone-program-research.md` — HackerOne directory filters, dated category snapshot (2026-12-28), dating-program notes and policy-mining checklist.
 - `~/.omp/agent/redteam-toolkit/methodology/business-logic.md` — full methodology, invariant catalogue, recipes, false-positive patterns, sources.
 - `~/.omp/agent/redteam-toolkit/methodology/bug-bounty.md` — program economics, recon, validation, report quality and chaining.
-- `~/.omp/agent/redteam-toolkit/templates/bug-bounty/business-logic-worksheet.md` — per-feature worksheet.
+- `~/.omp/agent/redteam-toolkit/templates/bug-bounty/business-logic-worksheet.md` — per-flow worksheet with business context, states, invariants, actor matrix, concurrency log and triage.
+- `~/.omp/agent/redteam-toolkit/templates/bug-bounty/business-coverage.json` — flow/invariant coverage tracker for `workflow/business-coverage.json`.
 - `~/.omp/agent/redteam-toolkit/templates/bug-bounty/logic-harness-spec.json` — sequence, matrix and race spec template.
 - `~/.omp/agent/redteam-toolkit/wordlists/business-logic/` — `objects.txt`, `actions.txt`, `field-names.txt`, `values.txt`.
 - `~/.omp/agent/redteam-toolkit/tools/web/session-ingest.py` — HAR 1.2 / Burp XML / raw request capture → actor-aware session JSON + raw request export.

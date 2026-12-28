@@ -9,8 +9,15 @@ feature (money, authority, tenant data, scarce inventory, account recovery, AI a
 |---|---|
 | Program / asset | `<program> / <host/API/mobile app>` |
 | Feature / workflow | `<checkout / invite / withdraw / refund / ...>` |
+| Business / revenue model | `<e-commerce, marketplace, SaaS, fintech, booking, dating/social, ...>` |
+| App type / interaction model | `<dating/social discovery, messaging/UCaaS, live/media, developer/cloud/AI, enterprise/IoT/health, ...>` |
+| Domain / app-type pack(s) | `<e-commerce + dating from skills/artk-business-logic/references/business-domain-playbooks.md and app-type-playbooks.md>` |
+| Critical flow ID / priority | `<checkout / critical>` — row in `workflow/business-coverage.json` |
+| Business flow (end to end) | `<browse → cart → quote → pay → fulfil → return/refund>` |
+| Source of truth / ledgers | `<order DB, payment gateway, inventory service, refund ledger>` |
+| Business sources checked | `<pricing/help/terms/API docs/JS/mobile/disclosed reports; HackerOne program page/scope/Hacktivity; link or path>` |
 | Tester / date | `<name> / YYYY-MM-DD` |
-| Scope / policy notes | `<link or short note: rate limits, test-account rules, exclusions>` |
+| Scope / policy notes | `<program URL, fetched date, policy version; rate limits, automation/account/data rules, exclusions>` |
 | Roles / plans tested | `<anonymous, new user, member, owner, admin, support>` |
 | Tenants / accounts | `A=<user/tenant>, B=<other user/tenant>, ...` |
 | Evidence directory | `./engagements/<program>/evidence/<feature>/` |
@@ -159,11 +166,13 @@ Validation checklist:
 - ☐ Duplicate search completed; distinct root cause/bypass documented.
 - ☐ Evidence complete and redacted (raw requests/responses, timestamps, IDs, before/after).
 - ☐ Harness candidate confirmed from fresh state; sequential baseline and persisted server-side/ledger effect recorded, not just burst status counts.
+- ☐ Every invariant in this worksheet has a result and is synced to `workflow/business-coverage.json` (flow status is `completed`/`partial` with evidence or `blocked` after the bypass ladder).
 - ☐ Report written with `templates/bug-bounty/report.md`.
 
 ## 10. Notes, retest, and cleanup
 
 - Additional observations / open questions:
-- Harness spec, session (secret, redacted before sharing) and report paths:
+- Business model / source links / domain pack deviations:
+- Harness spec, session (secret, redacted before sharing), coverage row and report paths:
 - Test records created; cleanup performed / pending:
 - Retest date and result:

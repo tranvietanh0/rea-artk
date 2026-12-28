@@ -224,7 +224,9 @@ AI performs:
 | Command | Description |
 |---------|-------------|
 | `/bug-bounty` | End-to-end program selection, deep recon, validation and high-signal reporting |
-| `/business-logic` | Business logic, state-machine, contextual authorization and race-condition testing |
+| `/business-logic` | Business-domain and app-type research, state-machine, contextual authorization and race-condition testing |
+
+Business-logic research references: `skills/artk-business-logic/references/business-domain-playbooks.md` (vertical business flows and invariants), `app-type-playbooks.md` (dating/social discovery, social/live/adult, messaging/UCaaS, media, developer/cloud/AI, enterprise/IoT/health, plus mobile/media/session checklist) and `hackerone-program-research.md` (directory filters, 2026-12-28 landscape snapshot, dating-program policy notes and program-mining checklist). Re-check live program scope/policy before testing: in the snapshot POF is invitation-only with automated testing prohibited, while Tinder prioritizes privacy, match-integrity and precise-location findings over paywall bypass.
 
 ### Mobile Security (5 commands)
 
@@ -404,7 +406,7 @@ AI-RedTeam-Toolkit/
 │
 ├── templates/                   # Reusable templates
 │   ├── engagement/              # Engagement setup templates
-│   ├── bug-bounty/              # Worksheet, report and logic-harness spec templates
+│   ├── bug-bounty/              # Worksheet, report, flow-coverage and logic-harness spec templates
 │   ├── reports/                 # Report format templates
 │   ├── findings/                # Vulnerability finding templates
 │   ├── ctf/                     # CTF templates
@@ -483,6 +485,8 @@ automatic business-rule discovery. See `lab/business-logic/README.md` for detail
 python lab/business-logic/benchmark.py
 python -m unittest discover -s tests -v
 ```
+
+The lab fixture covers e-commerce/SaaS-style flows only. The dating/social-discovery, live/media, messaging/UCaaS and enterprise/IoT playbooks are research-backed workflows from public program policies; no separate local fixture or benchmark exists for those app types yet.
 
 ## AI Assistant Setup
 

@@ -24,6 +24,8 @@ Run Python tools with `python <path> ...` on this host (Python 3.12 includes `h2
 Business-logic chain: capture each actor (e.g. `alice.har`, `bob.har`, `admin.xml`), then
 `python tools/web/session-ingest.py --har alice=alice.har --burp admin=admin.xml --base-url https://target --output session.json --extract-requests raw`, followed by `python tools/web/logic-harness.py --spec logic-spec.json --session session.json --base-url https://target --output report.json`. Start specs from `templates/bug-bounty/logic-harness-spec.json`. Session files and raw exports contain live secrets; never commit them, and treat harness findings as candidates needing fresh-session and server-state confirmation. `lab/business-logic/` has an intentional local vulnerable/safe lab + benchmark (`python lab/business-logic/benchmark.py`) and `tests/` holds helper unit tests (`python -m unittest discover -s tests -v`). Local benchmark only (2026-12-28: vulnerable 9/9, safe 0 findings/0 false positives, including multi-request races); no remote lab benchmark was run.
 
+Business-logic research references (installed with the skill): `skills/artk-business-logic/references/business-domain-playbooks.md` for vertical business flows and invariants, `app-type-playbooks.md` for dating/social discovery, social/live/adult, messaging/UCaaS, media, developer/cloud/AI, enterprise/IoT/health and cross-app mobile/media/session surfaces, and `hackerone-program-research.md` for HackerOne directory filters, the dated 2026-12-28 landscape snapshot, dating-policy notes and program-mining checklist. Re-check live program scope/policy before testing.
+
 ## Methodology
 
 `methodology/`: `ai-llm-security.md`, `api-pentest.md`, `binary-re.md`, `bug-bounty.md`,
@@ -48,7 +50,7 @@ Business-logic chain: capture each actor (e.g. `alice.har`, `bob.har`, `admin.xm
 - `templates/engagement/`: `authorization-letter.md`, `rules-of-engagement.md`,
   `scope-document.md` (authorization is a standing operator grant; these are optional records)
 - `templates/findings/`: `finding-critical.md`, `finding-template.md`
-- `templates/bug-bounty/`: `business-logic-worksheet.md`, `report.md`, `logic-harness-spec.json`
+- `templates/bug-bounty/`: `business-logic-worksheet.md`, `business-coverage.json`, `report.md`, `logic-harness-spec.json`
 - `templates/reports/`: `executive-summary.md`, `pentest-report.md`, `red-team-report.md`
 - `templates/scripts/`: `exploit-template.py`, `frida-template.js`
 

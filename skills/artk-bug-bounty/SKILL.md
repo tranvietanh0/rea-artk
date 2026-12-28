@@ -26,7 +26,7 @@ Run an end-to-end, impact-first bug bounty program workflow on: $ARGUMENTS
 
 ## Phase 0 — Program selection, scope and accounts
 
-1. Read the program policy: in-scope/out-of-scope assets, bounty table, exclusions, duplicate rules, rate limits, test-account format, prohibited techniques, data handling and disclosure terms.
+1. Read the program policy: in-scope/out-of-scope assets, bounty table, exclusions, duplicate rules, rate limits, test-account format, prohibited techniques, data handling and disclosure terms. For HackerOne targets, use public directory filters and the program-mining checklist in `~/.omp/agent/skills/artk-business-logic/references/hackerone-program-research.md`; record the program URL, fetched date, policy version and automation/account/data constraints in `business/model.md` and the worksheet header.
 2. Score the program on payout × responsiveness × scope × competition. Prefer 2–4 active programs you can study deeply; drop slow/unfair/low-validity programs.
 3. Enumerate assets: web apps, APIs (REST/GraphQL/gRPC/WebSocket/MCP), mobile apps, cloud/storage, acquisitions, source repos, AI features, legacy/staging hosts **only if in scope**.
 4. Prepare isolated accounts: A and B in different tenants/orgs; owner/member/admin where available; anonymous state; API keys/OAuth apps. Record IDs and auth headers under `./engagements/<program>/notes/`.
@@ -39,6 +39,7 @@ Before scanning, learn how the product makes money and who can do what:
 
 - Read docs, pricing, help center, changelog, status page, API docs, ToS, onboarding emails and mobile app flows.
 - Inventory features: auth/SSO, org/team/invites, billing/subscriptions, payments/refunds, coupons/credits, orders/bookings, exports/imports, integrations/webhooks, notifications, admin/support, AI assistants.
+- Classify the app type and load the matching pack from `~/.omp/agent/skills/artk-business-logic/references/app-type-playbooks.md` (dating/social discovery, social/live/adult, messaging/UCaaS, media, developer/cloud/AI, enterprise/IoT/health, mobile/media/session checklist); combine it with `~/.omp/agent/skills/artk-business-logic/references/business-domain-playbooks.md`.
 - Fill `~/.omp/agent/redteam-toolkit/templates/bug-bounty/business-logic-worksheet.md` for each feature that moves money, PII, authority or scarce inventory.
 - Write invariants: "price is server-derived", "coupon is single-use", "member cannot self-approve", "tenant B data is never returned to tenant A", "refund ≤ captured payment".
 
@@ -143,6 +144,7 @@ python ~/.omp/agent/redteam-toolkit/lab/business-logic/benchmark.py
 
 - `~/.omp/agent/redteam-toolkit/methodology/bug-bounty.md` — program economics, recon, validation, report quality, chaining.
 - `~/.omp/agent/redteam-toolkit/methodology/business-logic.md` — state machines, invariants, business abuse and races.
+- `~/.omp/agent/skills/artk-business-logic/references/business-domain-playbooks.md`, `app-type-playbooks.md` and `hackerone-program-research.md` — vertical/app-type packs (including dating/social), HackerOne directory filters, dated 2026-12-28 landscape snapshot and program-policy mining.
 - `~/.omp/agent/redteam-toolkit/templates/bug-bounty/` — worksheet and report template.
 - `~/.omp/agent/redteam-toolkit/templates/bug-bounty/logic-harness-spec.json` — sequence/matrix/race invariant spec template.
 - `~/.omp/agent/redteam-toolkit/tools/web/session-ingest.py`, `logic-harness.py`, `race-tester.py` — actor capture ingestion, session-driven invariant/race harness and burst sender.

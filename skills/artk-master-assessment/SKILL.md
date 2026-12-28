@@ -23,6 +23,10 @@ binary, mobile app, cloud/AD/network target, AI system, game/IoT target or foren
 
 - Every installed `artk-*` skill is inventoried and either executed or marked `skipped`
   with a concrete target-specific reason; relevant skills cannot be silently dropped.
+- Every value-bearing business flow is modeled from the target's actual business docs and
+  live workflows, with falsifiable invariants tested and persisted server-side effects
+  verified, or explicitly `blocked` after the bypass ladder. Generic parameter fuzzing,
+  scanner output or a single mutated endpoint does not count as business-logic completion.
 - Every confirmed finding gets a reproducible PoC and the **maximum-impact exploitation
   chain** the target allows: RCE, admin/account takeover, cross-tenant access, full data
   access or modification, credential theft, privilege escalation, container/cloud/AD
@@ -76,7 +80,12 @@ engagements/<target-slug>/
     plan.md
     state.json
     coverage.json
+    business-coverage.json
     skills-called.jsonl
+  business/
+    model.md
+    <flow>-worksheet.md
+    <flow>-logic.json
   recon/
   evidence/
   findings/
@@ -91,6 +100,19 @@ engagements/<target-slug>/
   `skill`, `category`, `phase`, `applicable`, `reason`, `status` (`pending`, `running`,
   `completed`, `partial`, `skipped`, `blocked`), `evidence`, `notes`. Recompute it when
   new attack surface or a new skill appears.
+- `workflow/business-coverage.json` — one record per critical business flow and its
+  invariants, initialized from `~/.omp/agent/redteam-toolkit/templates/bug-bounty/business-coverage.json`:
+  `id`, `name`, `business_value`, `priority`, `actors`, `objects`, `entrypoints`,
+  `source_of_truth`, `states`, `invariants` (statement + `pending|pass|fail|blocked` + tests +
+  evidence), `test_status` (`pending|running|completed|partial|blocked|skipped`), worksheet,
+  harness spec, evidence and notes. Findings link to flow and invariant IDs. Recompute when
+  recon or testing discovers a new flow, actor, integration or value object.
+- `business/model.md` — target-specific business model: product/revenue model, app type(s),
+  who pays whom, actors/tenants, value objects/ledgers, server-side sources of truth, critical
+  flow inventory with state machines, invariants, external integrations, abuse hypotheses,
+  HackerOne program-policy context (URL, fetched date, policy version, constraints if
+  applicable) and source links. Workspace `business/<flow>-worksheet.md` and
+  `business/<flow>-logic.json` hold the per-flow worksheet and harness spec.
 - `workflow/skills-called.jsonl` — one JSON line per loaded/executed skill with time,
   inputs, commands/tools used, status, evidence paths and blockers. Loading a skill without
   executing its steps is not `completed`.
@@ -113,9 +135,9 @@ update the checkpoint artifacts and immediately continue to the next phase.
   `artk-index.md` category map). Create `coverage.json` with a row for every skill except
   `artk-master-assessment`; mark initial applicability from the target type.
 - Draft `plan.md`: target profile, attack surfaces, applicable skill families, phase
-  checkpoints, known tools, likely accounts/inputs and maximum-impact objectives. Include
-  `artk-redteam-plan` when a full red-team operation is requested and `artk-bug-bounty`
-  when a bounty program or triage context exists.
+  checkpoints, known tools, likely accounts/inputs, candidate business flows/domain packs
+  and maximum-impact objectives. Include `artk-redteam-plan` when a full red-team operation
+  is requested and `artk-bug-bounty` when a bounty program or triage context exists.
 - Update `state.json`, then start Phase 1 immediately. Do not ask for plan approval.
 
 ### Phase 1 — Reconnaissance and inventory
@@ -127,8 +149,27 @@ update the checkpoint artifacts and immediately continue to the next phase.
 - Record raw commands, outputs, technology stack, hosts, endpoints, parameters, auth
   flows, actors/roles, objects, APIs, schemas, certificates, exposed files, mobile
   components, binary protections and any cloud/AD/AI/game signals.
-- Update attack-surface inventory and coverage rows. Mark newly relevant skills from
-  `pending`/`skipped` to applicable. Start Phase 2 immediately.
+- **Business discovery is mandatory for every target with accounts, transactions, plans,
+  entitlements, inventory, payouts, user content or multi-actor workflows** (web, API,
+  mobile, SaaS, AI and stateful services). Load `artk-business-logic` and its
+  `references/business-domain-playbooks.md` and `references/app-type-playbooks.md`; mine
+  pricing, help center, terms, refund/cancellation policies, API/schema docs, JS/mobile/
+  legacy clients, changelog and disclosed reports; trace each core flow with test accounts
+  and alternate entry points. Write `business/model.md`, rank critical flows by business
+  value/impact, select the matching domain and app-type packs (e.g. dating/social discovery,
+  live/media, messaging/UCaaS, developer/cloud/AI, enterprise/IoT/health), and initialize
+  `workflow/business-coverage.json` with each flow's actions, objects, server-side source of
+  truth, states, entry points, invariants and dishonest-user abuse hypotheses. For
+  non-transactional artifacts (static files, binaries, CTF files), record the concrete
+  target-specific reason in `business/model.md` and skip only those flow rows that truly do
+  not exist.
+- **For HackerOne targets, read the live program before modeling:** asset scopes, policy,
+  policy version/history, exclusions, Hacktivity, response/signal expectations and required
+  headers. Record the program URL, fetched date, policy version and automation/account/data
+  constraints in `business/model.md`; use `artk-business-logic`'s
+  `references/hackerone-program-research.md` for directory filters and the dated category map.
+- Update attack-surface inventory, business coverage and skill coverage rows. Mark newly
+  relevant skills from `pending`/`skipped` to applicable. Start Phase 2 immediately.
 
 ### Phase 2 — Baseline scanning and low-impact validation
 
@@ -147,10 +188,18 @@ update the checkpoint artifacts and immediately continue to the next phase.
   skills identified in coverage.
 - Test every reachable input, endpoint, actor/role/tenant combination, state transition,
   workflow step, file upload, parser, token, webhook, API version, mobile component and
-  exposed service. For stateful apps use `artk-business-logic` and its harness/tools.
-- When a check exposes a new surface, add it to inventory, re-evaluate coverage and loop
-  within the phase until the current surface is covered. Record each skill's status,
-  evidence and findings. Start Phase 4 immediately.
+  exposed service.
+- For every target with business flows, execute `artk-business-logic` end to end: work
+  each critical flow in `workflow/business-coverage.json` in business-value order, use the
+  selected domain and app-type packs plus the generic test families, test every invariant with
+  worksheets and `session-ingest.py` / `logic-harness.py` / `race-tester.py` where state or
+  concurrency is involved, and verify persisted server-side state/ledger effects from the
+  relevant actors. Record invariant results and evidence in the coverage file. Do not mark
+  `artk-business-logic` `completed` while a critical flow or invariant is `pending`, or
+  after only generic parameter tests.
+- When a check exposes a new surface, add it to inventory and business coverage, re-evaluate
+  skill coverage and loop within the phase until the current surface is covered. Record each
+  skill's status, evidence and findings. Start Phase 4 immediately.
 
 ### Phase 4 — Full PoC, maximum-impact exploitation and bypass
 
@@ -174,6 +223,15 @@ update the checkpoint artifacts and immediately continue to the next phase.
 
 ### Phase 5 — Coverage closure and adaptation loop
 
+- Reconcile `workflow/business-coverage.json` before closing skills: every `critical` flow
+  must be `completed`/`partial` with evidence or `blocked` only after every technical bypass
+  path is exhausted; every critical invariant must be `pass`/`fail` with evidence or
+  `blocked` (invariant statuses are `pending|pass|fail|blocked`); no critical flow or
+  invariant may remain `pending`/`running`. `partial` means at least one invariant has an
+  observed result and every remaining invariant is individually `blocked` with bypass
+  evidence. `skipped` flows need a concrete target-specific reason. If any critical invariant
+  is still open, loop through Phases 2–4 automatically (for example, deepen domain-pack
+  tests, investigate alternate clients/roles, or build a new harness case).
 - Reconcile `coverage.json` against the live catalog: every applicable skill must be
   `completed`/`partial` with evidence or `blocked` only after all bypass paths are
   exhausted; every `skipped` row needs a concrete target-specific reason and must not hide
@@ -188,10 +246,11 @@ update the checkpoint artifacts and immediately continue to the next phase.
 
 - Write the master report with `artk-write-report` (plus `artk-write-re-analysis` for
   reverse-engineering evidence) to `reports/master-assessment-<YYYY-MM-DD>.md`. Include
-  executive summary, target/method, all findings with PoC/impact/evidence, severity,
-  coverage matrix and skipped/blocked reasons, bypass attempts, limitations and
-  remediation. Link every claim to an evidence path, command that actually ran or
-  observed result.
+  executive summary, target/method, the business model and critical-flow coverage matrix
+  (flow, value at risk, invariants passed/failed/blocked, evidence), all findings with
+  PoC/impact/evidence, severity, skill coverage matrix and skipped/blocked reasons, bypass
+  attempts, limitations and remediation. Link every claim to an evidence path, command
+  that actually ran or observed result.
 - Run `artk-cleanup`: remove test accounts, uploaded shells, implants, tunnels,
   scheduled tasks, temporary files and other changes you introduced; preserve evidence
   and notes. Do not delete the engagement directory or unrelated user files.
@@ -218,8 +277,10 @@ update the checkpoint artifacts and immediately continue to the next phase.
 
 Complete only when: all phases executed automatically; every installed `artk-*` skill has
 a coverage disposition with a target-specific reason; every applicable skill has execution
-evidence; every confirmed finding has a working PoC and maximum-impact exploitation proof;
-bypass attempts and blockers are documented; the master report exists with observed/
-inferred/unknown distinctions; and cleanup ran. No user approval is required. If a branch
-remains blocked by missing human input, report `partial` for that branch, list the exact
-input needed and everything already completed, and do not claim the blocked branch finished.
+evidence; every critical business flow/invariant in `workflow/business-coverage.json` is
+resolved with evidence or a documented blocker (no `pending` critical rows); every confirmed
+finding has a working PoC and maximum-impact exploitation proof; bypass attempts and blockers
+are documented; the master report exists with observed/inferred/unknown distinctions and the
+business-flow matrix; and cleanup ran. No user approval is required. If a branch remains
+blocked by missing human input, report `partial` for that branch, list the exact input needed
+and everything already completed, and do not claim the blocked branch finished.

@@ -24,6 +24,42 @@ coverage rules and maximum-impact exploitation standard.
 Use them as checklists or shortcuts when useful, but still track and run the applicable
 leaf skills separately. Never let a composite skill invoke `artk-master-assessment` again.
 
+## Business-logic coverage gate
+
+`artk-business-logic` is mandatory — not optional — for every target with accounts,
+transactions, plans, entitlements, inventory, payouts, user content or multi-actor
+workflows (web, API, mobile, SaaS, AI or stateful service). Do not mark it `completed`
+from generic parameter fuzzing, a scanner alert or one mutated endpoint.
+
+1. **Phase 1 — research the business.** Load `artk-business-logic` and its
+   `references/business-domain-playbooks.md` and `references/app-type-playbooks.md`. For
+   HackerOne targets, also load `references/hackerone-program-research.md` and read the live
+   program page/scopes/policy version/exclusions/Hacktivity before modeling. Build
+   `business/model.md` from the target's pricing, help center, terms/refund/cancellation
+   policies, API/GraphQL/schema docs, JS/mobile/legacy clients, changelog and disclosed
+   reports, checked against live flows. Initialize `workflow/business-coverage.json` from
+   `redteam-toolkit/templates/bug-bounty/business-coverage.json`.
+2. **Model each critical flow.** Record its business value, actors/tenants, objects,
+   app-type interaction model (e.g. dating/social discovery, live/media, messaging/UCaaS,
+   developer/cloud/AI, enterprise/IoT/health), entry points, server-side source of truth,
+   states/transitions, falsifiable invariants and dishonest-user hypotheses. Rank flows by
+   impact and reachability; put money, authority, tenant data, scarce inventory and recovery
+   flows first. Record the HackerOne policy URL, fetched date, policy version and automation/
+   account/data constraints in `business/model.md` and the worksheet header.
+3. **Phase 3 — execute every invariant.** Use the selected domain and app-type packs plus the
+   generic test families. Run worksheets, sequences, matrices, baseline-vs-burst races and
+   server-state/ledger checks where state or concurrency is involved. Record each
+   invariant result and evidence; only persisted server-side effects count.
+4. **Phase 5 — close the coverage record.** No `critical` flow or invariant may remain
+   `pending`. Each is `completed`/`partial` with evidence or `blocked` only after the
+   bypass ladder is exhausted. `skipped` needs a concrete target-specific reason (for
+   example, a static file with no accounts, transactions, entitlements or business state;
+   such a reason belongs in `business/model.md`). Loop Phases 2–4 automatically while a
+   critical row is open.
+5. **Phase 6 — report it.** Include the business model and critical-flow coverage matrix
+   in the master report: flow, value at risk, invariants passed/failed/blocked and
+   evidence. Link confirmed findings to flow and invariant IDs.
+
 ## Signal → skill families
 
 | Signal or target | Skills to evaluate and apply |
@@ -31,7 +67,7 @@ leaf skills separately. Never let a composite skill invoke `artk-master-assessme
 | Common control and reporting | `artk-new-engagement`, `artk-engagement-status`, `artk-deconflict`, `artk-cleanup`, `artk-close-engagement`, `artk-write-finding`, `artk-vuln-report`, `artk-write-report`; `artk-redteam-plan` when a full red-team operation is requested; `artk-bug-bounty` when a bounty program, triage or duplicate/research context exists; `artk-full-assessment`, `artk-pentest`, `artk-quick-scan` as composite accelerators |
 | Recon (12) | `artk-enumerate`, `artk-honeypot-detect`, `artk-nuclei-scan`, `artk-quick-scan`, `artk-recon`, `artk-recon-active`, `artk-recon-passive`, `artk-scan-ports`, `artk-screenshot`, `artk-sniff`, `artk-subdomain-enum`, `artk-vuln-scan` — always evaluate for live hosts, services and exposed assets |
 | Web pentest (7) | `artk-api-pentest`, `artk-auth-test`, `artk-sqli-test`, `artk-ssrf-scan`, `artk-ssti-test`, `artk-upload-test`, `artk-xss-hunt` — apply to every web/API surface, input, endpoint and auth flow |
-| Bug bounty (2) | `artk-bug-bounty`, `artk-business-logic` — business logic always applies to stateful apps; bug-bounty triage applies when a program/triage context exists |
+| Bug bounty (2) | `artk-bug-bounty`, `artk-business-logic` — business logic is mandatory for stateful/value-bearing apps and cannot be `skipped` there; follow the business-logic coverage gate above. Bug-bounty triage applies when a program/triage context exists |
 | Exploitation (13) | `artk-bof-exploit`, `artk-container-escape`, `artk-crypto-attack`, `artk-exploit`, `artk-game-hack`, `artk-iot-hack`, `artk-memory-hack`, `artk-metasploit`, `artk-payload-gen`, `artk-rop-chain`, `artk-session-hijack`, `artk-shellcode-gen`, `artk-web-server-hack` — apply to every exploitable finding and every relevant attack surface; `artk-web-server-hack`/`artk-session-hijack` for web/API, binary/game/IoT/container skills when those surfaces exist |
 | Forensics (8) | `artk-disk-forensics`, `artk-forensics`, `artk-incident-response`, `artk-log-analysis`, `artk-memory-forensics`, `artk-network-forensics`, `artk-steganography`, `artk-timeline` — apply when target data includes disk/memory/pcap/logs or a forensic/IR objective; otherwise record the reason |
 | OSINT (4) | `artk-osint`, `artk-osint-domain`, `artk-osint-org`, `artk-osint-person` — domain/org/person OSINT applies when public footprint, people or organizations are in the test surface; do not invent relevance |
@@ -46,11 +82,11 @@ leaf skills separately. Never let a composite skill invoke `artk-master-assessme
 
 Profile shortcuts (still fill every catalog row):
 
-- **Web app/API:** common + recon + web-pentest + bug-bounty/business-logic + relevant exploitation/utilities; add cloud/AD/mobile/AI rows when signals appear; add post-exploit rows when a foothold exists.
+- **Web app/API:** common + recon + web-pentest + bug-bounty/business-logic (mandatory flow model + coverage gate) + relevant exploitation/utilities; add cloud/AD/mobile/AI rows when signals appear; add post-exploit rows when a foothold exists.
 - **Source/desktop/binary:** common + reverse (matching format) + REA tools + offense utilities + exploitation (binary/web for exposed services) + reporting/write-re-analysis.
-- **Mobile:** common + mobile/reverse rows (`artk-mobile-pentest`, platform analyze, Frida, pinning bypass, Unity if applicable) + API/business-logic if a backend exists + exploitation where a foothold is found.
+- **Mobile:** common + mobile/reverse rows (`artk-mobile-pentest`, platform analyze, Frida, pinning bypass, Unity if applicable) + API/business-logic (mandatory for a backend with business flows) + exploitation where a foothold is found.
 - **Cloud/AD/network:** common + infra rows + recon + AD/auth/pivot/privesc/lateral/persistence as reachable + cloud/container escape when applicable.
-- **AI/agent system:** common + AI security + API/auth/business-logic + web/recon when exposed over HTTP; add exploitation where vulnerabilities exist.
+- **AI/agent system:** common + AI security + API/auth/business-logic (model credits, entitlements, tool permissions and agent actions) + web/recon when exposed over HTTP; add exploitation where vulnerabilities exist.
 - **Game/IoT/firmware:** common + reverse/game/IoT/firmware rows + `artk-game-hack`/`artk-iot-hack`/`artk-protocol-re` + hardware/network checks actually available.
 - **Forensics/IR:** common + forensics rows + REA artifact inspection + timeline/report/re-analysis.
 - **CTF:** common + CTF rows + the matching domain rows; still write a master report.

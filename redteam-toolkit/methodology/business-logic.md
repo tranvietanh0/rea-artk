@@ -6,8 +6,17 @@ behavior; OWASP's 2025/2026 Business Logic Security guidance is blunt: generic s
 because they do not know the application's business rules. This guide is the hands-on workflow for
 finding those flaws, proving them safely, and writing them up so triage accepts them.
 
-Read this with the worksheet at `templates/bug-bounty/business-logic-worksheet.md` and the
-end-to-end program workflow in `methodology/bug-bounty.md`.
+Read this with the worksheet at `templates/bug-bounty/business-logic-worksheet.md`, the
+business-first research reference and vertical packs at
+[`../../skills/artk-business-logic/references/business-domain-playbooks.md`](../../skills/artk-business-logic/references/business-domain-playbooks.md),
+app-type surfaces and invariants at
+[`../../skills/artk-business-logic/references/app-type-playbooks.md`](../../skills/artk-business-logic/references/app-type-playbooks.md)
+(including dating/social discovery, live/media, messaging/UCaaS, developer/cloud/AI and
+enterprise/IoT/health), the HackerOne research snapshot and program-mining workflow at
+[`../../skills/artk-business-logic/references/hackerone-program-research.md`](../../skills/artk-business-logic/references/hackerone-program-research.md),
+the flow/invariant coverage tracker at `templates/bug-bounty/business-coverage.json`
+(copy to `workflow/business-coverage.json`), and the end-to-end program workflow in
+`methodology/bug-bounty.md`.
 
 ## Why this class pays
 
@@ -29,7 +38,8 @@ Before touching a request, write down:
 1. **Actors** — anonymous, new user, normal user, second user, org owner/member, tenant B, support,
    admin, API key or OAuth app; include auth state and tenant.
 2. **Objects** — order, cart, coupon, wallet, invoice, booking, invite, API key, file, report,
-   tenant, subscription, seat, credit. Record every ID and where it comes from.
+   tenant, subscription, seat, credit, profile, match, conversation/media, device. Record
+   every ID and where it comes from.
 3. **Actions** — create, update, cancel, approve, pay, refund, redeem, invite, export, transfer,
    withdraw, retry, verify, upgrade, downgrade, delete, restore.
 4. **State** — server-side status values, history, async jobs, hidden form fields, caches,
@@ -67,6 +77,55 @@ this; fill one worksheet per high-value feature, not one per target.
   git, use restrictive permissions, and redact before attaching evidence.
 - Note all server-side values in responses/requests: internal IDs, price, total, coupon code,
   role, tenant/owner IDs, status, timestamps, idempotency keys, webhook signatures.
+
+## Phase 0.5 — Research the business domain
+
+Do not start from parameter fuzzing. Build a business model from the target's own promises and
+observed flows, then translate it into invariants and tests. Use the protocol and domain packs
+in [`business-domain-playbooks.md`](../../skills/artk-business-logic/references/business-domain-playbooks.md),
+the app-class surfaces in [`app-type-playbooks.md`](../../skills/artk-business-logic/references/app-type-playbooks.md),
+and (for HackerOne targets) the live program-mining workflow in
+[`hackerone-program-research.md`](../../skills/artk-business-logic/references/hackerone-program-research.md).
+For dating/social-discovery apps, read App-type 1: matching consent, proximity/location
+privacy, private media, block/unmatch/deactivation, verification/moderator authz and premium
+entitlements are the priority surfaces; its snapshot notes that Tinder's fetched policy values
+non-public data exposure, account takeover, editing another user's data, forcing a match and
+precise location exposure above paywall bypass, while POF's fetched policy is invitation-only
+and bans automated testing.
+
+- **Classify the business.** What is sold or granted, who pays whom, what is the unit of value
+  (order, subscription, seat, booking, credit, wallet, entitlement), and which providers hold
+  state (payment, KYC, shipping, SSO/SCIM, webhooks, AI/tool APIs)?
+- **Mine business sources.** Landing/pricing/plans, help center/FAQ, terms, refund/return/
+  cancellation/shipping policies, onboarding emails, API/OpenAPI/GraphQL docs, JS bundles,
+  mobile/legacy clients, changelog/status page and disclosed reports. Compare the published
+  rule with what the live API enforces.
+- **Trace every value flow.** For each critical flow record actors/tenants, objects, entry
+  points, server-side source of truth/ledger, states and transitions (including failure, cancel,
+  expiry, retry, dispute, revoke), side effects and async integrations. Example e-commerce flow:
+  `cart → quote → checkout → payment authorize/capture → order → fulfil/ship → deliver →
+  return → refund → reconciliation`; SaaS: `org → invite/seat → subscription → usage/credit →
+  invoice → cancel/export`; fintech: `deposit → available balance → transfer/withdraw → fee/FX →
+  refund/chargeback → statement`.
+- **Select domain and app-type pack(s).** E-commerce, marketplace, SaaS, fintech, booking,
+  logistics, social/creator/gaming, AI or other verticals; then add the app-type pack
+  (dating/social discovery, social/live/adult, messaging/UCaaS, media, travel, delivery,
+  developer/cloud/AI, enterprise/IoT/health). Combine packs when the product crosses models.
+- **Program-policy mining for HackerOne targets.** Read the live program page, `policy_scopes`,
+  policy version/history, exclusions, Hacktivity, response/signal expectations and required
+  headers; record URL, fetched date, policy version and automation/account/data constraints
+  in `business/model.md` and the worksheet header. The 2026-12-28 program snapshot, directory
+  filter URLs, category examples and mining checklist are in
+  [`hackerone-program-research.md`](../../skills/artk-business-logic/references/hackerone-program-research.md).
+  Re-check live pages; never treat the snapshot as current scope or eligibility.
+- **Write the artifacts.** Put the overview in `business/model.md`; initialize
+  `workflow/business-coverage.json` with one row per critical flow and its falsifiable
+  invariants (value/payment, entitlement/authority, ownership/tenant, lifecycle/time,
+  concurrency/idempotency, privacy/compliance) plus dishonest-user hypotheses.
+- **Coverage rule.** A critical flow is closed only when every invariant has an outcome and
+  evidence, or is `blocked` after the bypass ladder; `skipped` only with a concrete
+  target-specific reason (for example, a static asset with no business state). Generic
+  parameter tests do not close a flow.
 
 ## Phase 1 — Map the feature and state machine
 
@@ -393,6 +452,10 @@ Use `templates/bug-bounty/report.md`. Keep it short and evidence-first:
 | Numeric/type fuzzing | `ffuf` with `wordlists/business-logic/values.txt` (per parameter/field) |
 | Recon | `httpx` (ProjectDiscovery), `katana`, `gau`, `waybackurls`, `nuclei` (surface/known CVEs only) |
 | Mobile/JS evidence | `katana -jsl`, `mitmproxy`, `adb`/`frida`, `jadx`/`apktool`/REA |
+| Domain research + vertical attack packs | `../../skills/artk-business-logic/references/business-domain-playbooks.md` |
+| App-type packs (dating/social, live, messaging/UCaaS, SaaS/AI, enterprise/IoT/health) | `../../skills/artk-business-logic/references/app-type-playbooks.md` |
+| HackerOne directory filters, 2026-12-28 snapshot, program mining | `../../skills/artk-business-logic/references/hackerone-program-research.md` |
+| Flow/invariant coverage tracker | `templates/bug-bounty/business-coverage.json` → `workflow/business-coverage.json` |
 | Worksheet/report | `templates/bug-bounty/business-logic-worksheet.md`, `templates/bug-bounty/report.md` |
 
 Notes: `race-tester.py` is a burst sender and `logic-harness.py` evaluates declared invariants;
