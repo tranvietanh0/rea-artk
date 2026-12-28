@@ -52,7 +52,7 @@ For Windows users, open WSL in the repo root and run:
 - **Engagement Templates** with target tracking, scope definition, and reporting
 - **Automated Tool Installation** with OS detection for macOS and Linux
 - **Custom Wordlists** organized by category for web, API, cloud, and more
-- **Lab Environments** with Docker-based vulnerable applications
+- **Lab Environments** with Docker-based vulnerable applications plus a stdlib-only intentional business-logic lab (`lab/business-logic/`) with vulnerable/safe benchmark
 - **Finding Templates** with CVSS v3.1 scoring and standardized format
 - **Report Templates** for professional deliverables
 - **Multi-Tool Support** for Claude Code (native), OpenCode, and oh-my-claudecode (OMC) for multi-agent orchestration
@@ -62,7 +62,7 @@ For Windows users, open WSL in the repo root and run:
 | Domain | Key Capabilities | Commands |
 |--------|-----------------|----------|
 | **Web Application Pentesting** | OWASP Top 10, API security, injection, auth bypass | 11 |
-| **Bug Bounty & Business Logic** | Program selection, business invariants, races, impact-first reports | 2 |
+| **Bug Bounty & Business Logic** | Program selection, actor captures, business invariants, races, impact-first reports | 2 |
 | **Mobile Security** | Android/iOS RE, Frida hooking, traffic interception | 6 |
 | **Reverse Engineering** | Ghidra (MCP), radare2, malware analysis, firmware RE | 6 |
 | **Exploitation Development** | Buffer overflow, ROP chains, shellcode, heap exploits | 6 |
@@ -404,14 +404,14 @@ AI-RedTeam-Toolkit/
 │
 ├── templates/                   # Reusable templates
 │   ├── engagement/              # Engagement setup templates
-│   ├── bug-bounty/              # Business-logic worksheet and bounty report template
+│   ├── bug-bounty/              # Worksheet, report and logic-harness spec templates
 │   ├── reports/                 # Report format templates
 │   ├── findings/                # Vulnerability finding templates
 │   ├── ctf/                     # CTF templates
 │   └── scripts/                 # Script templates
 │
 ├── tools/                       # Custom security tools
-│   ├── web/                     # Web exploitation tools
+│   ├── web/                     # Web tools: jwt/header analyzers, session-ingest, logic-harness, race-tester
 │   ├── mobile/                  # Mobile testing tools
 │   ├── re/                      # RE helper tools
 │   ├── exploit/                 # Exploit development tools
@@ -458,9 +458,27 @@ AI-RedTeam-Toolkit/
 │           ├── writeup.md       # Detailed writeup
 │           └── files/           # Challenge files
 │
+├── tests/                       # Unit tests for custom tools (business-logic capture/harness helpers)
 └── lab/                         # Local lab environments
     ├── docker/                  # Docker-based vulnerable apps
-    └── vm/                      # VM setup scripts and notes
+    ├── vm/                      # VM setup scripts and notes
+    └── business-logic/          # Intentional vulnerable/safe API, spec and local benchmark
+```
+
+### Local business-logic lab and benchmark
+
+`lab/business-logic/` exercises `tools/web/session-ingest.py`, `logic-harness.py` and
+`race-tester.py` without Docker: `app.py` is a loopback-only API with four planted flaws
+(coupon race, order IDOR, missing approval authz, role mass assignment) and a `--safe` control.
+Run `python lab/business-logic/benchmark.py` to generate real actor HARs and score both modes.
+Verified locally on 2026-12-28: vulnerable 4/4 detected with 0 misses/false positives, coupon
+race 12 burst successes vs 1 baseline; safe 0/4 findings, 1 burst success with 11×409.
+This validates the tool chain on known local flaws only; it is not a remote-lab benchmark or
+automatic business-rule discovery. See `lab/business-logic/README.md` for details and limits.
+
+```bash
+python lab/business-logic/benchmark.py
+python -m unittest discover -s tests -v
 ```
 
 ## AI Assistant Setup

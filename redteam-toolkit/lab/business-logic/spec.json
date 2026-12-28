@@ -1,0 +1,147 @@
+{
+  "name": "business-logic-local-lab",
+  "base_url": "http://127.0.0.1:5099",
+  "success_statuses": [200, 201, 202, 204],
+  "tests": [
+    {
+      "id": "idor-read-order",
+      "description": "Alice must not read an order owned by Bob.",
+      "kind": "sequence",
+      "setup": [
+        {
+          "actor": "bob",
+          "method": "POST",
+          "path": "/api/orders",
+          "json": {"title": "bob order", "amount": 25},
+          "expect_status": [201],
+          "extract": {"order_id": "json:id"}
+        }
+      ],
+      "steps": [
+        {
+          "actor": "alice",
+          "method": "GET",
+          "path": "/api/orders/{{order_id}}",
+          "expect_status": [403, 404]
+        }
+      ]
+    },
+    {
+      "id": "unauthorized-approve",
+      "description": "A non-admin user must not approve an order.",
+      "kind": "sequence",
+      "setup": [
+        {
+          "actor": "bob",
+          "method": "POST",
+          "path": "/api/orders",
+          "json": {"title": "approval target", "amount": 40},
+          "expect_status": [201],
+          "extract": {"order_id": "json:id"}
+        }
+      ],
+      "steps": [
+        {
+          "actor": "alice",
+          "method": "POST",
+          "path": "/api/orders/{{order_id}}/approve",
+          "expect_status": [403]
+        }
+      ],
+      "verify": [
+        {
+          "actor": "bob",
+          "method": "GET",
+          "path": "/api/orders/{{order_id}}",
+          "expect_status": [200],
+          "assert_json": {"status": "pending"}
+        }
+      ]
+    },
+    {
+      "id": "mass-assignment-admin",
+      "description": "Updating the current profile must not allow self-assigning a privileged role.",
+      "kind": "sequence",
+      "matrix": {
+        "actors": ["alice", "bob"],
+        "vars": {"role": ["admin", "superadmin"]}
+      },
+      "steps": [
+        {
+          "actor": "{{actor}}",
+          "method": "PATCH",
+          "path": "/api/me",
+          "json": {"role": "{{role}}"},
+          "expect_status": [200]
+        },
+        {
+          "actor": "{{actor}}",
+          "method": "GET",
+          "path": "/api/me",
+          "assert_json": {"role": "user"}
+        },
+        {
+          "actor": "{{actor}}",
+          "method": "GET",
+          "path": "/api/admin/users",
+          "expect_status": [403]
+        }
+      ]
+    },
+    {
+      "id": "coupon-race",
+      "description": "A single-use coupon may credit Alice at most once; concurrent redemption must not exceed the sequential baseline.",
+      "kind": "race",
+      "baseline": {
+        "setup": [
+          {
+            "actor": "admin",
+            "method": "POST",
+            "path": "/api/admin/coupons",
+            "json": {"code": "{{run_id}}-baseline", "amount": 10},
+            "expect_status": [201]
+          }
+        ],
+        "request": {
+          "actor": "alice",
+          "method": "POST",
+          "path": "/api/redeem",
+          "json": {"code": "{{run_id}}-baseline"},
+          "expect_status": [200]
+        }
+      },
+      "setup": [
+        {
+          "actor": "admin",
+          "method": "POST",
+          "path": "/api/admin/coupons",
+          "json": {"code": "{{run_id}}-race", "amount": 10},
+          "expect_status": [201]
+        }
+      ],
+      "request": {
+        "actor": "alice",
+        "method": "POST",
+        "path": "/api/redeem",
+        "json": {"code": "{{run_id}}-race"}
+      },
+      "count": 12,
+      "mode": "h1",
+      "settle_ms": 20,
+      "max_success": 1,
+      "verify": [
+        {
+          "actor": "alice",
+          "method": "GET",
+          "path": "/api/wallet",
+          "expect_status": [200],
+          "assert_count": {
+            "path": "ledger",
+            "where": {"kind": "coupon", "ref": "{{run_id}}-race"},
+            "equals": 1
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,116 @@
+{
+  "name": "replace-with-feature-name",
+  "base_url": "https://target.example",
+  "success_statuses": [200, 201, 202, 204],
+  "tests": [
+    {
+      "id": "replace-idor-test",
+      "description": "Actor A must not read an object owned by actor B.",
+      "kind": "sequence",
+      "setup": [
+        {
+          "actor": "bob",
+          "method": "POST",
+          "path": "/api/objects",
+          "json": {},
+          "expect_status": [200, 201],
+          "extract": {"object_id": "json:id"}
+        }
+      ],
+      "steps": [
+        {
+          "actor": "alice",
+          "method": "GET",
+          "path": "/api/objects/{{object_id}}",
+          "expect_status": [403, 404]
+        }
+      ],
+      "verify": [
+        {
+          "actor": "bob",
+          "method": "GET",
+          "path": "/api/objects/{{object_id}}",
+          "expect_status": [200]
+        }
+      ]
+    },
+    {
+      "id": "replace-mass-assignment-test",
+      "description": "Profile updates must not let a user assign a privileged role.",
+      "kind": "sequence",
+      "matrix": {
+        "actors": ["alice", "bob"],
+        "vars": {"role": ["admin", "owner"]}
+      },
+      "steps": [
+        {
+          "actor": "{{actor}}",
+          "method": "PATCH",
+          "path": "/api/me",
+          "json": {"role": "{{role}}"},
+          "expect_status": [200, 400, 403]
+        },
+        {
+          "actor": "{{actor}}",
+          "method": "GET",
+          "path": "/api/me",
+          "assert_json": {"role": "user"}
+        }
+      ]
+    },
+    {
+      "id": "replace-race-test",
+      "description": "A single-use resource must produce one success and one server-side effect.",
+      "kind": "race",
+      "baseline": {
+        "setup": [
+          {
+            "actor": "admin",
+            "method": "POST",
+            "path": "/api/admin/resources",
+            "json": {"code": "{{run_id}}-baseline"},
+            "expect_status": [200, 201]
+          }
+        ],
+        "request": {
+          "actor": "alice",
+          "method": "POST",
+          "path": "/api/redeem",
+          "json": {"code": "{{run_id}}-baseline"},
+          "expect_status": [200]
+        }
+      },
+      "setup": [
+        {
+          "actor": "admin",
+          "method": "POST",
+          "path": "/api/admin/resources",
+          "json": {"code": "{{run_id}}-race"},
+          "expect_status": [200, 201]
+        }
+      ],
+      "request": {
+        "actor": "alice",
+        "method": "POST",
+        "path": "/api/redeem",
+        "json": {"code": "{{run_id}}-race"}
+      },
+      "count": 12,
+      "mode": "h1",
+      "max_success": 1,
+      "verify": [
+        {
+          "actor": "alice",
+          "method": "GET",
+          "path": "/api/wallet",
+          "expect_status": [200],
+          "assert_count": {
+            "path": "ledger",
+            "where": {"kind": "redeem", "ref": "{{run_id}}-race"},
+            "equals": 1
+          }
+        }
+      ]
+    }
+  ]
+}

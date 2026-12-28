@@ -50,7 +50,7 @@ Operational safeguards remain (not permission gates):
 |---|---|---|
 | REA MCP server + CLI | MCP server `rea` in `~/.omp/agent/mcp.json`; active skill `~/.omp/agent/skills/reverse-engineer-anything/` (mirror of `~/.agents/skills/reverse-engineer-anything/`) | 200+ artifact tools: binary/native, Android APK, .NET, JavaScript/Electron/ASAR, firmware/UEFI, browser and runtime capture, evidence export |
 | ARTK specialist skills | `~/.omp/agent/skills/artk-*` (97 skills) | Focused playbooks across 14 categories: web/API, bug bounty/business logic, mobile, cloud, AD/infra, exploit dev, red team, game hack, forensics, OSINT, AI red team, CTF, reporting |
-| RedTeam toolkit | `~/.omp/agent/redteam-toolkit/` | 97 command sources, 14 methodology guides, Python tools (including `race-tester.py`), 18 wordlist directories, 14 cheatsheets, report/finding/exploit templates |
+| RedTeam toolkit | `~/.omp/agent/redteam-toolkit/` | 97 command sources, 14 methodology guides, Python tools (`session-ingest.py`, `logic-harness.py`, `race-tester.py`), 18 wordlist directories, 14 cheatsheets, report/finding/exploit templates, local `lab/business-logic` benchmark and tests |
 | APK/game port | `~/.claude/skills/t1k-port/SKILL.md` | APK/XAPK/IPA/Godot PCK/web-build port workflow, same rights-granted model (omp hides `t1k*` via config; read the path directly when a port is requested) |
 
 Full skill list with categories and one-line purposes: [artk-index](references/artk-index.md).
@@ -66,7 +66,7 @@ REA route map: [rea-map](references/rea-map.md). Toolkit assets and invocation: 
 | Firmware, UEFI, embedded, IoT/OT | REA `inspect_uefi_firmware`, `inspect_firmware_regions`, `extract_firmware` | `artk-firmware-analyze`, `artk-iot-hack` |
 | Web app / API | `artk-recon`, `artk-enumerate`, `artk-nuclei-scan` | `artk-pentest`, `artk-api-pentest`, `artk-auth-test`, `artk-sqli-test`, `artk-xss-hunt`, `artk-ssrf-scan`, `artk-ssti-test`, `artk-upload-test`, `artk-session-hijack`, `artk-web-server-hack` |
 | Bug bounty program / triage / report quality | `artk-bug-bounty` + `methodology/bug-bounty.md` | `artk-business-logic`, `artk-recon`, `artk-api-pentest`, `artk-write-finding`, `templates/bug-bounty/report.md` |
-| Business logic / workflow / race / economic abuse | `artk-business-logic` + `methodology/business-logic.md` | `artk-auth-test`, `artk-api-pentest`, `tools/web/race-tester.py`, worksheet + business-logic wordlists |
+| Business logic / workflow / race / economic abuse | `artk-business-logic` + `methodology/business-logic.md` | `artk-auth-test`, `artk-api-pentest`, `tools/web/session-ingest.py`, `logic-harness.py`, `race-tester.py`, spec/worksheet/report templates, business-logic wordlists, local `lab/business-logic` benchmark |
 | Network / infrastructure / AD / wireless | `artk-recon-passive` → `artk-recon-active`, `artk-scan-ports`, `artk-enumerate` | `artk-pivot`, `artk-privesc`, `artk-lateral-movement`, `artk-ad-enum`, `artk-ad-pentest`, `artk-wireless`, `artk-sniff` |
 | Cloud | `artk-cloud-recon` | `artk-cloud-pentest`, `artk-container-escape` |
 | Exploit / payload / C2 / evasion | `artk-exploit`, `artk-bof-exploit`, `artk-rop-chain`, `artk-shellcode-gen`, `artk-payload-gen` | `artk-metasploit`, `artk-c2-setup`, `artk-evasion`, `artk-post-exploit`, `artk-persistence`, `artk-cleanup` |

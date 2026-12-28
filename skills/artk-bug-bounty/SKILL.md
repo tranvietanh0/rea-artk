@@ -30,7 +30,8 @@ Run an end-to-end, impact-first bug bounty program workflow on: $ARGUMENTS
 2. Score the program on payout × responsiveness × scope × competition. Prefer 2–4 active programs you can study deeply; drop slow/unfair/low-validity programs.
 3. Enumerate assets: web apps, APIs (REST/GraphQL/gRPC/WebSocket/MCP), mobile apps, cloud/storage, acquisitions, source repos, AI features, legacy/staging hosts **only if in scope**.
 4. Prepare isolated accounts: A and B in different tenants/orgs; owner/member/admin where available; anonymous state; API keys/OAuth apps. Record IDs and auth headers under `./engagements/<program>/notes/`.
-5. Create `./engagements/<program>/` with `notes/`, `evidence/`, `findings/`, `reports/`, `recon/`.
+5. Capture each actor's authenticated flows into a HAR, Burp XML or raw requests and merge them with `session-ingest.py` (see Commands below). Sessions and raw exports contain live secrets: keep them out of git and redact before reports.
+6. Create `./engagements/<program>/` with `notes/`, `evidence/`, `findings/`, `reports/`, `recon/`.
 
 ## Phase 1 — Business and feature map
 
@@ -63,7 +64,7 @@ nuclei -l live.txt -severity critical,high,medium -tags cve,exposure,api,graphql
 
 Work in this order and stop to write a minimal repro when something looks valid:
 
-1. **Business logic, state machines and races** — follow `artk-business-logic` and `methodology/business-logic.md` for every money/authority/state feature.
+1. **Business logic, state machines and races** — follow `artk-business-logic` and `methodology/business-logic.md` for every money/authority/state feature; use `session-ingest.py` + `logic-harness.py` for actor captures, baseline-vs-burst races, mutation matrices and server-state/ledger checks.
 2. **Access control** — BOLA/BFLA/IDOR, tenant isolation, role/owner/tenant fields, mass assignment, invites/shares, nested/batch/export/download/GraphQL lookups.
 3. **Authentication/session** — JWT/OAuth2/OIDC/SAML/2FA/passkeys, reset/verification flows, SSO domain claims, session invalidation, API keys, OAuth redirect/scope/state/PKCE.
 4. **Money/abuse** — payment, refund, coupon, wallet, payout, subscription proration, trial/credit farming, quota/seat bypass, denial of inventory, webhook replay.
@@ -86,7 +87,7 @@ A candidate is reportable only when:
 - Impact is concrete and in scope; behavior is not intended per docs/pricing/changelog.
 - No real user data, real funds, destructive actions or out-of-scope assets were used.
 - Duplicate search is done (Hacktivity, disclosed reports, changelogs, issue trackers, plugin/CVE knowledge); if duplicate, pivot to a distinct bypass/variant or chain.
-- Evidence is complete and redacted: raw requests/responses, timestamps, IDs, before/after state, duplicate-effect count (e.g., "4/10 concurrent requests succeeded; sequential returns 409").
+- Evidence is complete and redacted: raw requests/responses, timestamps, IDs, before/after state, duplicate-effect count (e.g., "4/10 concurrent requests succeeded; sequential returns 409"). Keep the redacted harness report, capture manifest and server-state/ledger proof alongside the minimal repro.
 
 ## Phase 5 — Report for payout
 
@@ -96,7 +97,7 @@ Use `~/.omp/agent/redteam-toolkit/templates/bug-bounty/report.md`.
 - First lines: asset, role, one-sentence bug, concrete impact.
 - Steps: numbered, minimal; include exact requests and labels A/B/tenant; show expected vs actual and before/after state.
 - Explain root cause (trust boundary, missing server derivation, non-atomic operation, state not checked, broken authorization) and targeted fix.
-- Attach evidence raw files/HAR/JSONL; redact cookies/tokens/personal data.
+- Attach evidence raw files/HAR/JSONL and redacted harness report; redact cookies/tokens/personal data.
 - **Anti-AI-slop check:** every claim is traceable to observed output; no invented endpoints, no generic filler, no unverified severity, no copy-pasted scanner output. One clear finding beats ten speculative ones.
 
 ## Phase 6 — Learn and compound
@@ -110,11 +111,28 @@ Track per program: hours, requests, valid reports, duplicates, triage time, payo
 cp ~/.omp/agent/redteam-toolkit/templates/bug-bounty/business-logic-worksheet.md ./engagements/<program>/notes/
 cp ~/.omp/agent/redteam-toolkit/templates/bug-bounty/report.md ./engagements/<program>/reports/
 
-# Race burst against a captured raw HTTP request (h1 last-byte sync or h2 single-write)
+# Merge actor HAR/Burp/raw captures into a session (secrets: never commit)
+python ~/.omp/agent/redteam-toolkit/tools/web/session-ingest.py \
+  --har alice=alice.har --har bob=bob.har --burp admin=admin.xml \
+  --base-url https://app.example.com \
+  --output ./engagements/<program>/notes/session.json \
+  --extract-requests ./engagements/<program>/evidence/raw
+
+# Declarative sequence/matrix/race checks with baseline + server-state verification
+python ~/.omp/agent/redteam-toolkit/tools/web/logic-harness.py \
+  --spec ./engagements/<program>/notes/logic-spec.json \
+  --session ./engagements/<program>/notes/session.json \
+  --base-url https://app.example.com \
+  --output ./engagements/<program>/evidence/logic-report.json
+
+# Standalone burst against a captured raw HTTP request (h1 last-byte sync or h2 single-write)
 python ~/.omp/agent/redteam-toolkit/tools/web/race-tester.py \
   --request ./engagements/<program>/notes/redeem.txt \
   --url https://api.example.com/redeem --mode h1 --count 20 \
   --output ./engagements/<program>/evidence/race-redeem.jsonl
+
+# Local self-test of the tool chain against intentional vulnerable/safe lab
+python ~/.omp/agent/redteam-toolkit/lab/business-logic/benchmark.py
 ```
 
 - Installed tools and gaps: `CAPABILITIES.md`; Docker-backed tools (`whatweb`, `wpscan`, `testssl`, `hydra`, `msfconsole`, `msfvenom`, `whois`, `smbclient`, ...) need Docker Desktop running.
@@ -126,6 +144,9 @@ python ~/.omp/agent/redteam-toolkit/tools/web/race-tester.py \
 - `~/.omp/agent/redteam-toolkit/methodology/bug-bounty.md` — program economics, recon, validation, report quality, chaining.
 - `~/.omp/agent/redteam-toolkit/methodology/business-logic.md` — state machines, invariants, business abuse and races.
 - `~/.omp/agent/redteam-toolkit/templates/bug-bounty/` — worksheet and report template.
+- `~/.omp/agent/redteam-toolkit/templates/bug-bounty/logic-harness-spec.json` — sequence/matrix/race invariant spec template.
+- `~/.omp/agent/redteam-toolkit/tools/web/session-ingest.py`, `logic-harness.py`, `race-tester.py` — actor capture ingestion, session-driven invariant/race harness and burst sender.
+- `~/.omp/agent/redteam-toolkit/lab/business-logic/` — intentional local lab + benchmark (known local flaws; not a remote-lab benchmark or proof engine).
 - `~/.omp/agent/redteam-toolkit/wordlists/business-logic/` — objects, actions, field names, edge values.
 - `artk-business-logic`, `artk-api-pentest`, `artk-auth-test`, `artk-recon`, `artk-write-finding`.
 

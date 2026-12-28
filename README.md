@@ -12,7 +12,7 @@ playbooks, methodology, tools, wordlists, templates, cheatsheets).
 | `skills/rea-artk/` | Front-door router skill: rights policy, component table, decision tree, combined workflow, reference maps |
 | `skills/artk-*/` | 97 specialist ARTK playbooks (`artk-recon`, `artk-pentest`, `artk-bug-bounty`, `artk-business-logic`, `artk-exploit`, `artk-ai-redteam`, ...) |
 | `skills/reverse-engineer-anything/` | REA skill for artifact analysis, evidence export and runtime observation |
-| `redteam-toolkit/` | Toolkit snapshot: 97 commands (also mirrored in `.claude/commands`), 14 methodology files, 14 cheatsheets, 18 wordlist directories, templates, tools (including HTTP/1.1 + HTTP/2 `race-tester.py`), engagement layouts |
+| `redteam-toolkit/` | Toolkit snapshot: 97 commands (also mirrored in `.claude/commands`), 14 methodology files, 14 cheatsheets, 18 wordlist directories, templates, tools (`session-ingest.py`, `logic-harness.py`, HTTP/1.1 + HTTP/2 `race-tester.py`), intentional local `lab/business-logic` and tests |
 | `CAPABILITIES.md` | Verified tool matrix, Docker-backed helpers and honest capability gaps on this Windows host |
 
 `t1k:rea` and `t1k:port` (TheOneKit, `protected: true`, `The1Studio/theonekit-core`) are
@@ -56,18 +56,24 @@ The REA MCP server (`rea`, npm `rea-agents`) must be configured in your agent ha
 
 The host has broad native tooling plus Docker-backed helpers: ProjectDiscovery recon/crawling
 (`httpx`, `katana`, `nuclei` with 14,933 templates), content discovery (`ffuf`, `feroxbuster`,
-`dirsearch`, `arjun`), API tooling (`schemathesis`, `newman`, `mitmproxy`, `jwt-toolkit.py`,
-`race-tester.py` for HTTP/1.1 last-byte and HTTP/2 single-write bursts), business-logic wordlists
-and bug-bounty worksheets/report templates, injection/TLS scanners (`sqlmap`, `wapiti`, `dalfox`,
+`dirsearch`, `arjun`), API tooling (`schemathesis`, `newman`, `mitmproxy`, `jwt-toolkit.py`),
+business-logic capture/verification tooling (`session-ingest.py` for HAR/Burp/raw actor sessions,
+`logic-harness.py` for declared sequence/matrix/baseline-vs-burst/ledger checks, `race-tester.py`
+for HTTP/1.1 last-byte and HTTP/2 single-write bursts), wordlists, worksheets/report templates and
+a loopback-only intentional vulnerable/safe lab benchmark (`lab/business-logic`), injection/TLS scanners (`sqlmap`, `wapiti`, `dalfox`,
 `testssl`, `sslyze`), exploitation
 (`msfconsole`/`msfvenom`, `hydra`, `hashcat`), and RE/mobile tooling (Ghidra, `radare2`, `jadx`,
 `apktool`, `frida`, `objection`, `adb`).
 
 No toolkit guarantees finding bugs on every target: zero-days, custom protocols and target-specific
-business logic still need research and custom PoCs. Known gaps include wireless/RF tools, native AD
-suites (`netexec`, `evil-winrm`, `enum4linux`), `searchsploit`, `john`, `semgrep`/`checkov`, cloud
-CLIs and mobile emulators. See [CAPABILITIES.md](CAPABILITIES.md) for the verified matrix, exact
-gaps and Docker requirements before relying on a tool.
+ business logic still need research and custom PoCs. The local business-logic lab benchmark
+ (2026-12-28) detected 4/4 deliberately planted flaws and reported 0 false positives on the safe
+ control (coupon race: 12 burst successes vs 1 sequential baseline; safe mode: 1 success); it
+ validates the tooling on known flaws only, does not prove unknown business rules, and no remote
+ lab (PortSwigger Academy, Juice Shop, WebGoat) was benchmarked. Known gaps include wireless/RF tools, native AD
+ suites (`netexec`, `evil-winrm`, `enum4linux`), `searchsploit`, `john`, `semgrep`/`checkov`, cloud
+ CLIs and mobile emulators. See [CAPABILITIES.md](CAPABILITIES.md) for the verified matrix, exact
+ gaps and Docker requirements before relying on a tool.
 
 ## Rights policy
 

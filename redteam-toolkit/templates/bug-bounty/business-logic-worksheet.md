@@ -14,6 +14,8 @@ feature (money, authority, tenant data, scarce inventory, account recovery, AI a
 | Roles / plans tested | `<anonymous, new user, member, owner, admin, support>` |
 | Tenants / accounts | `A=<user/tenant>, B=<other user/tenant>, ...` |
 | Evidence directory | `./engagements/<program>/evidence/<feature>/` |
+| Session / captures | `./engagements/<program>/notes/session.json` (live secrets; not committed), HAR/Burp/raw sources |
+| Harness spec / report | `./engagements/<program>/notes/<feature>-logic.json` → `evidence/<feature>/logic-report.json` |
 
 ## 2. Business model and actors
 
@@ -109,16 +111,37 @@ For each target: sequential baseline first, then burst; verify state from both a
 | 1 | `POST /coupons/redeem` | coupon redeemed twice | `race-tester --mode h1` | 20 | 5×200, 15×409 | 1 redemption → 5 | 5× | `race-coupon.jsonl` |
 | 2 | `POST /wallet/withdraw` | double spend / over-withdraw | `race-tester --mode h2` | 20 | | | | |
 
-Command used:
+Commands used:
 
 ```bash
+# Merge per-actor HAR/Burp/raw captures; treat output as secret
+python ~/.omp/agent/redteam-toolkit/tools/web/session-ingest.py \
+  --har alice=alice.har --har bob=bob.har --burp admin=admin.xml \
+  --base-url <url> --output ./engagements/<program>/notes/session.json \
+  --extract-requests ./engagements/<program>/evidence/<feature>/raw
+
+# Declarative sequence/matrix/race checks: baseline -> burst -> server-state verify
+python ~/.omp/agent/redteam-toolkit/tools/web/logic-harness.py \
+  --spec ./engagements/<program>/notes/<feature>-logic.json \
+  --session ./engagements/<program>/notes/session.json --base-url <url> \
+  --output ./engagements/<program>/evidence/<feature>/logic-report.json
+
+# Standalone burst against one captured raw request
 python ~/.omp/agent/redteam-toolkit/tools/web/race-tester.py \
   --request <raw-request-file> --url <url> --mode <h1|h2> --count 20 \
   --output <evidence.jsonl>
 ```
 
+Record for each race: sequential baseline status/effect, burst status counts and timing spread,
+success total, and **persisted** duplicate effects from both accounts (balance, ledger rows,
+orders, audit entries). A `logic-harness.py` finding is only a candidate; confirm it on a fresh
+session and rule out intended behavior. `{{run_id}}` keeps setup identifiers unique; use
+`assert_count` over a server-side ledger/audit array where available.
+
 Caution: keep burst sizes small (10–30) and within program limits; no destructive actions or real
-funds; repeat to confirm determinism.
+funds; repeat to confirm determinism. `mode: "h2"` needs an HTTPS target and the `h2` package.
+The bundled `lab/business-logic` benchmark (4/4 known flaws detected, 0 false positives on its
+safe control) validates the local tool chain only, not remote labs or unknown targets.
 
 ## 9. Findings and triage
 
@@ -134,10 +157,12 @@ Validation checklist:
 - ☐ In scope; no out-of-scope assets, real user data, real funds or destructive writes.
 - ☐ Duplicate search completed; distinct root cause/bypass documented.
 - ☐ Evidence complete and redacted (raw requests/responses, timestamps, IDs, before/after).
+- ☐ Harness candidate confirmed from fresh state; sequential baseline and persisted server-side/ledger effect recorded, not just burst status counts.
 - ☐ Report written with `templates/bug-bounty/report.md`.
 
 ## 10. Notes, retest, and cleanup
 
 - Additional observations / open questions:
+- Harness spec, session (secret, redacted before sharing) and report paths:
 - Test records created; cleanup performed / pending:
 - Retest date and result:

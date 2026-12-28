@@ -37,7 +37,7 @@ Host: <host>
 3. Observe `<response/status/body field>` and `<server-side state change>`.
 4. Repeat as B / send `<second request>`; show the cross-actor or repeated effect.
 
-**Full evidence:** `<links to raw request/response files, HAR, race JSONL, screenshots/video>`
+**Full evidence:** `<links to raw request/response files, HAR, redacted logic-harness report, race JSONL, screenshots/video>`
 
 ## Expected vs actual
 
@@ -102,4 +102,6 @@ missing signature/idempotency check; etc.>`
 |---|---|
 | `<evidence/request-1.http>` | `<request/response before state>` |
 | `<evidence/race-output.jsonl>` | `<raw race results>` |
+| `<evidence/logic-report.json>` | `<redacted harness report: baseline, burst status counts, invariant/ledger findings>` |
+| `<evidence/ledger-state.json>` | `<redacted wallet/audit/order state before and after>` |
 | `<evidence/video.mp4>` | `<optional authz/race proof>` |

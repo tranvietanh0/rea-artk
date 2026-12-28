@@ -59,6 +59,12 @@ this; fill one worksheet per high-value feature, not one per target.
   aliases; never use another person's account or real payment instrument.
 - Capture the happy path first with `mitmproxy`, browser devtools or raw `curl`. Save raw requests
   and responses under `./engagements/<target>/evidence/`.
+- Capture each actor separately (HAR 1.2, Burp XML item export, or raw HTTP files/directories) and
+  merge them into an actor-aware session with `tools/web/session-ingest.py`:
+  `--har alice=alice.har --har bob=bob.har --burp admin=admin.xml --base-url https://app.example.com
+  --output ./engagements/<target>/notes/session.json --extract-requests ./engagements/<target>/evidence/raw`.
+  The session file and raw exports hold live Cookie/Authorization/CSRF values: keep them out of
+  git, use restrictive permissions, and redact before attaching evidence.
 - Note all server-side values in responses/requests: internal IDs, price, total, coupon code,
   role, tenant/owner IDs, status, timestamps, idempotency keys, webhook signatures.
 
@@ -221,6 +227,48 @@ python ~/.omp/agent/redteam-toolkit/tools/web/race-tester.py \
   --mode h2 --count 20 --output race-redeem-h2.jsonl
 ```
 
+#### Session-driven baseline, burst, and ledger verification
+
+`tools/web/logic-harness.py` wraps `race-tester.py` and adds the state handling a real race test
+needs. Write declared invariants in a JSON (or YAML with PyYAML) spec; start from
+`templates/bug-bounty/logic-harness-spec.json`:
+
+```bash
+python ~/.omp/agent/redteam-toolkit/tools/web/logic-harness.py \
+  --spec ./engagements/<target>/notes/coupon-race.json \
+  --session ./engagements/<target>/notes/session.json \
+  --base-url https://app.example.com \
+  --output ./engagements/<target>/evidence/coupon-race-report.json
+```
+
+What it runs and records:
+
+- **Sequence tests** (`kind: "sequence"`) execute ordered `setup` → `steps` → `verify` requests.
+  Steps select an actor from the session and support URL paths/query, JSON/form/raw bodies,
+  per-step headers, `json:path` / `header:` extraction into `{{variables}}`, `expect_status`,
+  `assert_json`, and `assert_count` over returned arrays (for example wallet ledger rows filtered
+  by `kind` and `ref`).
+- **Race tests** (`kind: "race"`) run setup, then an optional sequential `baseline` request,
+  then `count` synchronized requests using `mode: "h1"` (last-byte sync) or `"h2"` (single-write
+  TLS; requires the `h2` package), then `verify`. `max_success` bounds acceptable successful
+  statuses; baseline-vs-burst status divergence is reported separately. `{{run_id}}` creates a
+  unique identifier per run/variant so setup resources do not collide across repeats.
+- **Matrix tests** (`matrix: {actors: [...], vars: {...}}`) expand the Cartesian product, rerun
+  setup per variant, and aggregate variant findings in one report.
+- Reports contain status counts, success totals, timing min/median/max, baseline comparison,
+  invariant/verification findings, sample responses with Authorization/Cookie/Set-Cookie headers
+  redacted, and a per-test summary. Exit code is 0 normally, 2 on harness/config/input error, and
+  3 with `--fail-on-finding` when any finding is recorded.
+- The harness checks only the invariants you declare. It cannot infer a business rule or prove
+  exploitability: findings are candidates. Confirm on a fresh session, check intended behavior
+  against docs/policy, and verify persisted server-side state from both accounts.
+
+`lab/business-logic/` contains an intentionally vulnerable local API, a fixed `--safe` control,
+and `benchmark.py`, which generates real actor HAR files, runs capture ingestion and both
+harness passes, and scores detection and false positives. See `lab/business-logic/README.md`.
+The benchmark validates the tooling on known local flaws; it is not automatic discovery and is
+not a remote-lab or production benchmark.
+
 ### 6. Parsers, normalization and identity discrepancies
 
 - Email: `user+tag@`, case, trailing dot in domain, Unicode lookalikes/homoglyphs, quoted local
@@ -329,8 +377,11 @@ Use `templates/bug-bounty/report.md`. Keep it short and evidence-first:
 | Need | Tool / path |
 |---|---|
 | Intercept/capture requests | `mitmproxy` 12.3.2 (installed), browser devtools, `curl -i` |
+| Actor session capture (HAR 1.2 / Burp XML / raw HTTP) | `tools/web/session-ingest.py` (stdlib Python) |
 | Raw HTTP request capture | Burp/Caido or write request file; `race-tester.py` parses HTTP/1.1 raw request |
+| Invariant, matrix, baseline/burst race harness | `tools/web/logic-harness.py`; spec template `templates/bug-bounty/logic-harness-spec.json` |
 | Race burst (HTTP/1.1 last-byte sync / HTTP/2 single-write) | `tools/web/race-tester.py` (`h2` 4.4.1 installed) |
+| Local known-flaw benchmark | `lab/business-logic/benchmark.py` (+ `app.py`, `spec.json`; intentionally vulnerable, loopback only) |
 | Parallel API probing/OpenAPI | `schemathesis` 4.36.5, `newman` 6.2.3, `ffuf` |
 | Parameter discovery | `arjun`, `ffuf`, `wordlists/business-logic/field-names.txt` |
 | Numeric/type fuzzing | `ffuf` with `wordlists/business-logic/values.txt` (per parameter/field) |
@@ -338,8 +389,13 @@ Use `templates/bug-bounty/report.md`. Keep it short and evidence-first:
 | Mobile/JS evidence | `katana -jsl`, `mitmproxy`, `adb`/`frida`, `jadx`/`apktool`/REA |
 | Worksheet/report | `templates/bug-bounty/business-logic-worksheet.md`, `templates/bug-bounty/report.md` |
 
-Notes: `race-tester.py` is a burst sender, not a proof engine; it supports `--insecure` for test
-certificates and rejects HTTP/2 requests with `Transfer-Encoding` (capture a non-chunked request).
+Notes: `race-tester.py` is a burst sender and `logic-harness.py` evaluates declared invariants;
+neither is a proof engine. `session-ingest.py` output contains live secrets. `race-tester.py`
+supports `--insecure` for test certificates and rejects HTTP/2 requests with `Transfer-Encoding`
+(capture a non-chunked request). The bundled business-logic lab was benchmarked locally only
+(4/4 known flaws detected, 0 false positives on the safe control); remote labs such as
+PortSwigger Web Security Academy, OWASP Juice Shop and WebGoat were not run.
+
 Docker-backed tools need Docker Desktop running (see `CAPABILITIES.md`). Burp/Turbo Intruder are
 not installed; use them as external manual tools if available (Turbo Intruder gated requests and
 `Engine.BURP2` with `concurrentConnections=1` for HTTP/2 single-packet attacks are the reference
