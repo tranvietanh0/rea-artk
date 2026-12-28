@@ -1,10 +1,10 @@
 # ARTK skill index
 
-All 95 specialist skills live in `~/.omp/agent/skills/<skill-id>/SKILL.md`. Each one carries the
+All 97 specialist skills live in `~/.omp/agent/skills/<skill-id>/SKILL.md`. Each one carries the
 standing rights grant near the top and opens with its playbook; read the file for the full steps.
 Source command: `~/.omp/agent/redteam-toolkit/commands/<file>`.
 
-Total: **95 skills** in 13 categories.
+Total: **97 skills** in 14 categories.
 
 ## recon (12)
 
@@ -34,6 +34,13 @@ Total: **95 skills** in 13 categories.
 | `artk-ssti-test` | Test for Server-Side Template Injection | `ssti-test.md` |
 | `artk-upload-test` | Test file upload vulnerabilities | `upload-test.md` |
 | `artk-xss-hunt` | Hunt for XSS | `xss-hunt.md` |
+
+## bug-bounty (2)
+
+| Skill | Purpose | Command source |
+|---|---|---|
+| `artk-bug-bounty` | Run end-to-end, impact-first bug bounty workflow and high-signal reporting | `bug-bounty.md` |
+| `artk-business-logic` | Find business-logic, workflow, authorization and race-condition bugs | `business-logic.md` |
 
 ## exploitation (13)
 

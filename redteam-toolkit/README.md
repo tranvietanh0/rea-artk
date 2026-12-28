@@ -1,6 +1,6 @@
 # AI-RedTeam-Toolkit
 
-**AI-powered offensive security framework. 95 slash commands across 11 security domains.**
+**AI-powered offensive security framework. 97 slash commands across 12 security domains.**
 
 A comprehensive, template-driven toolkit for pentesters and red teamers using AI coding assistants. Provides structured methodologies, reusable tools, automated setup, and deep AI integration for every phase of security testing -- from reconnaissance through reporting.
 
@@ -44,7 +44,7 @@ For Windows users, open WSL in the repo root and run:
 
 ## Features
 
-- **95 Slash Commands** across 11 security domains, usable with AI coding assistants
+- **97 Slash Commands** across 12 security domains, usable with AI coding assistants
 - **MITRE ATT&CK Mapping** -- every command mapped to ATT&CK tactics/techniques and Cyber Kill Chain phases
 - **Certification Alignment** -- study paths for CEH v12, OSCP, PNPT, CND, PenTest+, eJPT, CRTP, and GPEN
 - **MCP Integrations** for direct tool-to-AI communication (Ghidra, more planned)
@@ -62,6 +62,7 @@ For Windows users, open WSL in the repo root and run:
 | Domain | Key Capabilities | Commands |
 |--------|-----------------|----------|
 | **Web Application Pentesting** | OWASP Top 10, API security, injection, auth bypass | 11 |
+| **Bug Bounty & Business Logic** | Program selection, business invariants, races, impact-first reports | 2 |
 | **Mobile Security** | Android/iOS RE, Frida hooking, traffic interception | 6 |
 | **Reverse Engineering** | Ghidra (MCP), radare2, malware analysis, firmware RE | 6 |
 | **Exploitation Development** | Buffer overflow, ROP chains, shellcode, heap exploits | 6 |
@@ -217,6 +218,13 @@ AI performs:
 | `/upload-test` | File upload vulnerability testing |
 | `/nuclei-scan` | Run nuclei vulnerability scanner |
 | `/scan-ports` | Port scanning and service enumeration |
+
+### Bug Bounty and Business Logic (2 commands)
+
+| Command | Description |
+|---------|-------------|
+| `/bug-bounty` | End-to-end program selection, deep recon, validation and high-signal reporting |
+| `/business-logic` | Business logic, state-machine, contextual authorization and race-condition testing |
 
 ### Mobile Security (5 commands)
 
@@ -390,10 +398,13 @@ AI-RedTeam-Toolkit/
 │   ├── sqli-test.md
 │   ├── cloud-pentest.md
 │   ├── redteam-plan.md
-│   └── ... (71 total command files)
+│   ├── bug-bounty.md
+│   ├── business-logic.md
+│   └── ... (97 total command files)
 │
 ├── templates/                   # Reusable templates
 │   ├── engagement/              # Engagement setup templates
+│   ├── bug-bounty/              # Business-logic worksheet and bounty report template
 │   ├── reports/                 # Report format templates
 │   ├── findings/                # Vulnerability finding templates
 │   ├── ctf/                     # CTF templates
@@ -416,6 +427,7 @@ AI-RedTeam-Toolkit/
 │
 ├── wordlists/                   # Custom wordlists
 │   ├── web/                     # Web paths, parameters, headers
+│   ├── business-logic/          # Business objects, actions, field names, edge values
 │   ├── api/                     # API endpoints, methods
 │   ├── subdomains/              # Subdomain wordlists
 │   ├── passwords/               # Password patterns
@@ -529,12 +541,12 @@ See [docs/omc-integration.md](docs/omc-integration.md) for full OMC workflow exa
 
 ### Command Locations
 
-All three locations contain the same 95 command files — use whichever matches your assistant:
+The maintained mirrors contain the same 97 command files — use whichever matches your assistant:
 
 ```
 commands/*.md              # Universal mirror (any AI assistant)
 .claude/commands/*.md      # Claude Code (auto-detected as /commands)
-.opencode/commands/*.md    # OpenCode (auto-detected as /commands)
+.opencode/commands/*.md    # OpenCode (copy/sync from .claude/commands as shown above)
 ```
 
 ## MCP Integrations

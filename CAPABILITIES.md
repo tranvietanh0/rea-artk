@@ -16,7 +16,7 @@ Verified on this Windows host on 2026-12-28. This file records what the suite ca
 | Web/API recon and crawling | `nmap`, `naabu`, `httpx` (ProjectDiscovery), `katana`, `gau`, `waybackurls`, `subfinder`, `amass`, `dnsx`, `tlsx`, `cdncheck`, `asnmap`, `uncover`, `notify` | Use `C:\Users\PC\bin\artk-bin\httpx.exe` (or the extensionless `httpx` shim there), not the Python `httpx` CLI |
 | Content discovery / params | `ffuf`, `gobuster`, `feroxbuster`, `dirsearch` v0.5.0, `arjun` | `dirsearch` works but prints one pip dependency warning (`pyopenssl` pin); Python broke that pin to keep `mitmproxy`/`cryptography` working |
 | Vulnerability scanning | `nuclei` v3.11.1 + **14,933 YAML templates** (`C:\Users\PC\AppData\Roaming\nuclei\nuclei-templates`, 47 MB), `nikto`, `whatweb` 0.5.5 (Docker), `wpscan` (Docker) | `nuclei -update-templates` failed on this host due a temp-path issue; templates were installed from the project archive directly |
-| API-specific | `schemathesis` 4.36.5 (OpenAPI), `newman` 6.2.3 (Postman), `mitmproxy` 12.3.2, `tools/web/jwt-toolkit.py`, `tools/web/header-analyzer.py`, `graphql-core`, `pyjwt`, `httpx` Python library | `tools/web/jwt-toolkit.py` covers decode, `none`, RS256→HS256 confusion, crack, tamper and forge |
+| API-specific | `schemathesis` 4.36.5 (OpenAPI), `newman` 6.2.3 (Postman), `mitmproxy` 12.3.2, `tools/web/jwt-toolkit.py`, `tools/web/header-analyzer.py`, `tools/web/race-tester.py` (HTTP/1.1 last-byte sync + HTTP/2 single-write bursts; `h2` 4.4.1 on Python 3.12), `graphql-core`, `pyjwt`, `httpx` Python library | `tools/web/jwt-toolkit.py` covers decode, `none`, RS256→HS256 confusion, crack, tamper and forge. `race-tester.py` was smoke-tested 2026-12-28 against local HTTP/1.1 and TLS HTTP/2 servers |
 | Injection | `sqlmap`, `wapiti` (Python package, CLI runs), `dalfox`, `ffuf` | `commix`, `tplmap`, `wfuzz` are not installed |
 | TLS | `testssl` 3.2rc4 (Docker), `sslyze` (Python package/CLI), `tlsx`, `openssl` | `sslyze --version` output is empty on this host; package import and CLI exist |
 | Exploitation / password | `msfconsole` (Docker `strm/metasploit`, Framework 6.1.41-dev), `msfvenom` (payload generation verified with exit 0), `hashcat` 8.1.0, `hydra` (Docker) | Metasploit wrappers remove the stale `/opt/msf/.ruby-version`; a harmless `ruby-3.0.2` RVM warning may still print. `john` is not installed |
@@ -24,7 +24,7 @@ Verified on this Windows host on 2026-12-28. This file records what the suite ca
 | Reverse engineering / pwn | Ghidra (`C:\Users\PC\bin\ghidra` with `ghidra.bat`, `ghidraRun.bat`, `analyzeHeadless.bat` shims), `radare2`/`r2`, `gdb`, `objdump`, `strings`, `pwntools` (Python `pwn`), `ropper`, `capstone`, `unicorn`, `exiftool`, `chisel` | Ghidra GUI needs a desktop session; `analyzeHeadless.bat` is for scripted analysis |
 | Mobile | `adb` 1.0.41 (platform-tools 37.0.3), `frida` 17.27.6, `objection`, `apktool` 3.0.3, `jadx`, `androguard`, `apkutils`, `apkInspector` | `adb` works; no physical device/emulator was connected during verification. iOS dynamic analysis needs macOS/Xcode |
 | Cloud / code / containers | `trivy` 0.77.0, `bandit`, `boto3`, `azure-identity`, `google-cloud-storage`, `docker` 29.8.0 | Cloud **CLIs** (`aws`, `az`, `gcloud`), `prowler`, `scoutsuite`, `cloud_enum`, `helm`, `semgrep`, `checkov` are not installed |
-| Wordlists / templates | `redteam-toolkit/wordlists/` (API, web, cloud, AD, mobile, etc.), `wordlists/web/jwt-secrets.txt` (curated starter list) | Use larger lists (e.g. rockyou) for real password/JWT cracking |
+| Wordlists / templates | `redteam-toolkit/wordlists/` (18 dirs: API, web, cloud, AD, mobile, `business-logic`, etc.), `wordlists/web/jwt-secrets.txt` (curated starter list), `templates/bug-bounty/` (worksheet + report) | Use larger lists (e.g. rockyou) for real password/JWT cracking |
 
 ## Docker-backed images already cached
 
@@ -52,7 +52,12 @@ use the Windows-native tools listed above.
 - `C:\Users\PC\bin\artk-bin` holds the native binaries; `C:\Users\PC\bin\artk-env.sh` adds them to PATH in Git Bash. The `httpx` shim in `artk-bin` prevents Python's `httpx` CLI from shadowing ProjectDiscovery `httpx`.
 - `pip check` currently reports one intentional warning: `dirsearch 0.5.0 requires pyopenssl==26.1.0` while `pyopenssl 26.5.1` is installed to stay compatible with `cryptography 50.0.2`/`mitmproxy`.
 - Run the narrow version probes in this file's history if a tool appears missing; PATH order matters for `httpx`.
+- On this host `python` is Python 3.12 with `h2` 4.4.1, `httpx` 0.28.1, `hpack` and `hyperframe`; `python3` resolves to a separate Python 3.14 install without `h2`. Use `python` for `race-tester.py --mode h2` and other toolkit Python scripts that need those packages.
 
 ## Using the suite for an API target
 
 Use `artk-api-pentest` (see `redteam-toolkit/methodology/api-pentest.md` for the full workflow and verified command cookbook), plus `artk-recon`, `artk-auth-test`, `artk-exploit` and REA for mobile/binary artifacts. `artk-pentest` routes broader web/infra work.
+
+## Business logic, race conditions and bug bounty
+
+Use `artk-bug-bounty` (`redteam-toolkit/methodology/bug-bounty.md`) for program selection, recon, validation, duplicate avoidance and report quality in the 2026 AI-report era. Use `artk-business-logic` (`redteam-toolkit/methodology/business-logic.md`) for state-machine, invariant, mass-assignment, economic-abuse and race-condition testing, with the worksheet and report template in `redteam-toolkit/templates/bug-bounty/`, the wordlists in `redteam-toolkit/wordlists/business-logic/`, and the native `redteam-toolkit/tools/web/race-tester.py`. The race tester's `h1` (last-byte sync) and `h2` single-write modes were smoke-tested locally on 2026-12-28; it reports observed responses, and it remains the operator's job to verify server-side impact.

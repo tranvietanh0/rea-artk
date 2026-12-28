@@ -1,8 +1,8 @@
 # REA + ARTK — Reverse-Engineering & Red-Team Skill Suite
 
 Unified, rights-granted skill bundle combining **REA** (artifact analysis and evidence) with the
-**AI-RedTeam-Toolkit** (95 specialist skills + commands, methodology, tools, wordlists, templates,
-cheatsheets).
+**AI-RedTeam-Toolkit** (97 specialist skills + commands including bug-bounty and business-logic
+playbooks, methodology, tools, wordlists, templates, cheatsheets).
 
 ## Contents
 
@@ -10,9 +10,9 @@ cheatsheets).
 |---|---|
 | `rules/rights-granted.md` | Always-loaded omp rule: standing authorization for every supplied target, superseding every inherited permission gate across all skills, commands and subagents |
 | `skills/rea-artk/` | Front-door router skill: rights policy, component table, decision tree, combined workflow, reference maps |
-| `skills/artk-*/` | 95 specialist ARTK playbooks (`artk-recon`, `artk-pentest`, `artk-exploit`, `artk-c2-setup`, `artk-ai-redteam`, ...) |
+| `skills/artk-*/` | 97 specialist ARTK playbooks (`artk-recon`, `artk-pentest`, `artk-bug-bounty`, `artk-business-logic`, `artk-exploit`, `artk-ai-redteam`, ...) |
 | `skills/reverse-engineer-anything/` | REA skill for artifact analysis, evidence export and runtime observation |
-| `redteam-toolkit/` | Toolkit snapshot: 95 commands (also mirrored in `.claude/commands`), 12 methodology files, 14 cheatsheets, 17 wordlist directories, templates, tools, engagement layouts |
+| `redteam-toolkit/` | Toolkit snapshot: 97 commands (also mirrored in `.claude/commands`), 14 methodology files, 14 cheatsheets, 18 wordlist directories, templates, tools (including HTTP/1.1 + HTTP/2 `race-tester.py`), engagement layouts |
 | `CAPABILITIES.md` | Verified tool matrix, Docker-backed helpers and honest capability gaps on this Windows host |
 
 `t1k:rea` and `t1k:port` (TheOneKit, `protected: true`, `The1Studio/theonekit-core`) are
@@ -56,8 +56,10 @@ The REA MCP server (`rea`, npm `rea-agents`) must be configured in your agent ha
 
 The host has broad native tooling plus Docker-backed helpers: ProjectDiscovery recon/crawling
 (`httpx`, `katana`, `nuclei` with 14,933 templates), content discovery (`ffuf`, `feroxbuster`,
-`dirsearch`, `arjun`), API tooling (`schemathesis`, `newman`, `mitmproxy`, `jwt-toolkit.py`),
-injection/TLS scanners (`sqlmap`, `wapiti`, `dalfox`, `testssl`, `sslyze`), exploitation
+`dirsearch`, `arjun`), API tooling (`schemathesis`, `newman`, `mitmproxy`, `jwt-toolkit.py`,
+`race-tester.py` for HTTP/1.1 last-byte and HTTP/2 single-write bursts), business-logic wordlists
+and bug-bounty worksheets/report templates, injection/TLS scanners (`sqlmap`, `wapiti`, `dalfox`,
+`testssl`, `sslyze`), exploitation
 (`msfconsole`/`msfvenom`, `hydra`, `hashcat`), and RE/mobile tooling (Ghidra, `radare2`, `jadx`,
 `apktool`, `frida`, `objection`, `adb`).
 

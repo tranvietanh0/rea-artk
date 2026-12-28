@@ -279,13 +279,16 @@ Final reports follow this structure:
 
 ## Slash Commands Reference
 
-Canonical source is the flat `commands/*.md` directory (71 files). The list below includes valid command names as currently implemented.
+Canonical source is the flat `commands/*.md` directory (97 files). The list below includes valid command names as currently implemented.
 
 ### Engagement Management
 `/new-engagement`, `/close-engagement`
 
 ### Web Application Pentesting
 `/pentest`, `/recon`, `/recon-active`, `/recon-passive`, `/exploit`, `/sqli-test`, `/xss-hunt`, `/ssrf-scan`, `/ssti-test`, `/auth-test`, `/api-pentest`, `/upload-test`, `/nuclei-scan`, `/scan-ports`
+
+### Bug Bounty and Business Logic
+`/bug-bounty`, `/business-logic`
 
 ### Mobile Security
 `/mobile-pentest`, `/android-analyze`, `/ios-analyze`, `/frida-hook`, `/ssl-pinning-bypass`
