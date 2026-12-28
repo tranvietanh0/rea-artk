@@ -13,6 +13,7 @@ cheatsheets).
 | `skills/artk-*/` | 95 specialist ARTK playbooks (`artk-recon`, `artk-pentest`, `artk-exploit`, `artk-c2-setup`, `artk-ai-redteam`, ...) |
 | `skills/reverse-engineer-anything/` | REA skill for artifact analysis, evidence export and runtime observation |
 | `redteam-toolkit/` | Toolkit snapshot: 95 commands (also mirrored in `.claude/commands`), 12 methodology files, 14 cheatsheets, 17 wordlist directories, templates, tools, engagement layouts |
+| `CAPABILITIES.md` | Verified tool matrix, Docker-backed helpers and honest capability gaps on this Windows host |
 
 `t1k:rea` and `t1k:port` (TheOneKit, `protected: true`, `The1Studio/theonekit-core`) are
 local-only and are not redistributed in this repository. `rea-artk` still routes to them when they
@@ -50,6 +51,21 @@ The REA MCP server (`rea`, npm `rea-agents`) must be configured in your agent ha
    also be invoked directly by its skill id or read from `skills/artk-*/SKILL.md`.
 3. Follow `rea-artk/references/artk-index.md` for the full skill index, `rea-map.md` for REA
    target → tool routing, and `toolkit.md` for toolkit assets.
+
+## Tooling and limits
+
+The host has broad native tooling plus Docker-backed helpers: ProjectDiscovery recon/crawling
+(`httpx`, `katana`, `nuclei` with 14,933 templates), content discovery (`ffuf`, `feroxbuster`,
+`dirsearch`, `arjun`), API tooling (`schemathesis`, `newman`, `mitmproxy`, `jwt-toolkit.py`),
+injection/TLS scanners (`sqlmap`, `wapiti`, `dalfox`, `testssl`, `sslyze`), exploitation
+(`msfconsole`/`msfvenom`, `hydra`, `hashcat`), and RE/mobile tooling (Ghidra, `radare2`, `jadx`,
+`apktool`, `frida`, `objection`, `adb`).
+
+No toolkit guarantees finding bugs on every target: zero-days, custom protocols and target-specific
+business logic still need research and custom PoCs. Known gaps include wireless/RF tools, native AD
+suites (`netexec`, `evil-winrm`, `enum4linux`), `searchsploit`, `john`, `semgrep`/`checkov`, cloud
+CLIs and mobile emulators. See [CAPABILITIES.md](CAPABILITIES.md) for the verified matrix, exact
+gaps and Docker requirements before relying on a tool.
 
 ## Rights policy
 
