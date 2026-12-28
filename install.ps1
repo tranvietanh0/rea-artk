@@ -36,7 +36,25 @@ try {
         $srcRoot = $scriptDir
     }
     else {
-        $temp = Join-Path ([System.IO.Path]::GetTempPath()) ("rea-artk-" + [guid]::NewGuid().ToString("N"))
+        $tempBase = $null
+        try {
+            $tempBase = [System.IO.Path]::GetTempPath()
+        }
+        catch {
+            $tempBase = $null
+        }
+        if ([string]::IsNullOrWhiteSpace($tempBase)) {
+            foreach ($candidate in @($env:TMP, $env:TEMP, $HOME)) {
+                if (-not [string]::IsNullOrWhiteSpace($candidate)) {
+                    $tempBase = $candidate
+                    break
+                }
+            }
+        }
+        if ([string]::IsNullOrWhiteSpace($tempBase)) {
+            throw "cannot determine a temporary directory; set TEMP and retry"
+        }
+        $temp = Join-Path $tempBase ("rea-artk-" + [guid]::NewGuid().ToString("N"))
         New-Item -ItemType Directory -Path $temp | Out-Null
         $zip = Join-Path $temp "rea-artk.zip"
         Write-Host "Downloading $zipUrl"
